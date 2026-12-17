@@ -7,6 +7,7 @@ import {
   uploadDocument,
   verifyDocument,
 } from "../api/client.js";
+import CameraModal from "../components/CameraModal.jsx";
 import { useToast } from "../components/Toast.jsx";
 import {
   formatPaise,
@@ -96,6 +97,7 @@ export default function UploadReview() {
   const [confirmResult, setConfirmResult] = useState(null);
   const [zoomed, setZoomed] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [lastRemovedId, setLastRemovedId] = useState(null);
   const verifyTimerRef = useRef(null);
   const skipNextVerifyRef = useRef(false);
@@ -317,6 +319,25 @@ export default function UploadReview() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCameraOpen(true)}
+              disabled={loading}
+              className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
+            >
+              Take Photo
+            </button>
+            <label className="flex min-h-[44px] cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                disabled={loading}
+                onChange={(e) => handleFileUpload(e.target.files?.[0])}
+              />
+              Native Camera
+            </label>
             <button
               type="button"
               onClick={handleLoadSample}
@@ -951,6 +972,16 @@ export default function UploadReview() {
             </div>
           </div>
         </div>
+      )}
+
+      {cameraOpen && (
+        <CameraModal
+          onClose={() => setCameraOpen(false)}
+          onCapture={(file) => {
+            setCameraOpen(false);
+            handleFileUpload(file);
+          }}
+        />
       )}
     </div>
   );
