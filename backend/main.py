@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from config import ALLOWED_ORIGINS, SHOP_NAME, SHOP_UPI_ID
 from database import SessionLocal, get_db, init_db
 from models import Business
-from routes import customers, documents, payments
+from routes import actions, customers, documents, payments
 from schemas import AppError, error_response
 
 
@@ -76,6 +76,7 @@ def validation_error_handler(_request: Request, exc: RequestValidationError):
 app.include_router(documents.router, prefix="/api")
 app.include_router(customers.router, prefix="/api")
 app.include_router(payments.router, prefix="/api")
+app.include_router(actions.router, prefix="/api")
 
 
 @app.get("/api/health")
