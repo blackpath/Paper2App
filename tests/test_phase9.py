@@ -254,3 +254,70 @@ def test_csv_exports_and_statement(client):
     assert "'=SUM(A1)" in ctext
     assert "Archived Person" not in ctext
     assert "480.00" in ctext
+
+
+def test_dashboard_breakdown_identity_and_basis_points(client):
+    TestSessionLocal, api = client
+
+    # Empty dashboard handles zero safely
+    r_empty = api.get("/api/dashboard")
+    assert r_empty.status_code == 200
+    assert r_empty.json()["credit_bp"] == 0
+    assert r_empty.json()["collected_bp"] == 0
+    assert r_empty.json()["pending_bp"] == 0
+
+    # Customer 1: opening 10000 + sale 90000 = 100000 credit, paid 25000 -> pending 75000
+    c1 = api.post("/api/customers", json={"name": "Buyer A", "opening_balance_paise": 10000}).json()
+    # Customer 2: sale 20000, paid 20000, then sale voided -> advance_credit 20000
+    c2 = api.post("/api/customers", json={"name": "Buyer B", "opening_balance_paise": 0}).json()
+
+    with TestSessionLocal() as db:
+        db.add_all(
+            [
+                ConfirmedTransaction(
+                    id=301,
+                    extracted_transaction_id=None,
+                    corrects_transaction_id=301,
+                    document_id=1,
+                    customer_id=c1["id"],
+                    transaction_date="2026-12-17",
+                    items_json='[{"description": "Items", "amount_paise": 90000}]',
+                    confirmed_total_paise=90000,
+                    audit_note="ok",
+                    was_edited=0,
+                    status="active",
+                    created_at="2026-12-17T00:00:00Z",
+                ),
+                ConfirmedTransaction(
+                    id=302,
+                    extracted_transaction_id=None,
+                    corrects_transaction_id=302,
+                    document_id=1,
+                    customer_id=c2["id"],
+                    transaction_date="2026-12-17",
+                    items_json='[{"description": "Items", "amount_paise": 20000}]',
+                    confirmed_total_paise=20000,
+                    audit_note="ok",
+                    was_edited=0,
+                    status="active",
+                    created_at="2026-12-17T00:00:00Z",
+                ),
+            ]
+        )
+        db.commit()
+
+    api.post("/api/payments", json={"customer_id": c1["id"], "amount_paise": 25000, "payment_method": "cash"})
+    api.post("/api/payments", json={"customer_id": c2["id"], "amount_paise": 20000, "payment_method": "upi"})
+    api.post("/api/transactions/302/void", json={"reason": "Returned goods"})
+
+    r_dash = api.get("/api/dashboard")
+    assert r_dash.status_code == 200
+    d = r_dash.json()
+    assert d["total_credit_paise"] == 100000
+    assert d["total_collected_paise"] == 45000
+    assert d["pending_paise"] == 75000
+    assert d["advance_credit_paise"] == 20000
+    assert d["total_credit_paise"] - d["total_collected_paise"] == d["pending_paise"] - d["advance_credit_paise"]
+    assert d["credit_bp"] == 10000
+    assert d["collected_bp"] == 4500
+    assert d["pending_bp"] == 7500

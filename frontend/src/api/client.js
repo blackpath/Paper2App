@@ -196,3 +196,7 @@ export function getCustomersCsvUrl() {
 export function getCustomerStatementCsvUrl(customerId) {
   return `${API_BASE}/exports/customers/${customerId}/statement.csv`;
 }
+
+export function getDashboard() {
+  return request("/dashboard");
+}
