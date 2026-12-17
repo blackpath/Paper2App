@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -62,3 +62,99 @@ def error_response(
         content=error_payload(code, message),
         headers=headers,
     )
+
+
+class ConfirmItemInput(BaseModel):
+    """Item payload submitted when confirming an extracted row."""
+
+    description: Optional[str] = None
+    amount_text: Optional[str] = None
+    amount_paise: Optional[int] = None
+
+
+class ConfirmRowAction(BaseModel):
+    """Per-row decision submitted to POST /api/documents/{id}/confirm."""
+
+    extracted_transaction_id: int
+    action: Literal["approve", "reject"]
+    edited_customer_name: Optional[str] = None
+    edited_date: Optional[str] = None
+    edited_items: Optional[list[ConfirmItemInput]] = None
+    customer_id: Optional[int] = None
+    create_customer: bool = False
+    customer_phone: Optional[str] = None
+    opening_balance_paise: int = Field(default=0, ge=0)
+    acknowledged_warnings: list[str] = Field(default_factory=list)
+    audit_note: Optional[str] = None
+
+
+class ConfirmDocumentRequest(BaseModel):
+    """Request body for POST /api/documents/{id}/confirm."""
+
+    rows: list[ConfirmRowAction] = Field(min_length=1)
+
+
+class CreatePaymentRequest(BaseModel):
+    """Request body for POST /api/payments."""
+
+    customer_id: int
+    amount_paise: int = Field(gt=0)
+    payment_method: Literal["cash", "upi", "other"]
+    paid_at: Optional[str] = None
+    note: Optional[str] = None
+
+
+class CustomerSummary(BaseModel):
+    """Customer account summary with computed outstanding balance."""
+
+    id: int
+    business_id: int
+    name: str
+    normalized_name: str
+    phone: Optional[str] = None
+    opening_balance_paise: int
+    outstanding_balance_paise: int
+    created_at: str
+
+
+class ConfirmedTransactionOut(BaseModel):
+    """Confirmed transaction ledger record."""
+
+    id: int
+    extracted_transaction_id: Optional[int] = None
+    document_id: int
+    customer_id: int
+    transaction_date: str
+    items: list[dict[str, Any]]
+    written_total_paise: Optional[int] = None
+    confirmed_total_paise: int
+    audit_note: str
+    was_edited: bool
+    status: str
+    void_reason: Optional[str] = None
+    voided_at: Optional[str] = None
+    corrects_transaction_id: Optional[int] = None
+    created_at: str
+
+
+class PaymentOut(BaseModel):
+    """Payment record."""
+
+    id: int
+    business_id: int
+    customer_id: int
+    amount_paise: int
+    payment_date: str
+    payment_method: str
+    note: Optional[str] = None
+    status: str
+    void_reason: Optional[str] = None
+    voided_at: Optional[str] = None
+    created_at: str
+
+
+class CustomerDetail(CustomerSummary):
+    """Customer detail including transactions and payments ordered newest first."""
+
+    confirmed_transactions: list[ConfirmedTransactionOut]
+    payments: list[PaymentOut]

@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from config import ALLOWED_ORIGINS, SHOP_NAME, SHOP_UPI_ID
 from database import SessionLocal, get_db, init_db
 from models import Business
-from routes import documents
+from routes import customers, documents, payments
 from schemas import AppError, error_response
 
 
@@ -62,7 +63,19 @@ def app_error_handler(_request: Request, exc: AppError):
     )
 
 
+@app.exception_handler(RequestValidationError)
+def validation_error_handler(_request: Request, exc: RequestValidationError):
+    """Serialize Pydantic request validation errors using the standard API error shape."""
+    return error_response(
+        status_code=422,
+        code="VALIDATION_ERROR",
+        message=str(exc.errors()),
+    )
+
+
 app.include_router(documents.router, prefix="/api")
+app.include_router(customers.router, prefix="/api")
+app.include_router(payments.router, prefix="/api")
 
 
 @app.get("/api/health")
