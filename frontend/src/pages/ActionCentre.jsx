@@ -5,7 +5,7 @@ import UpiQrModal from "../components/UpiQrModal.jsx";
 import WhatsappModal from "../components/WhatsappModal.jsx";
 import { formatPaise } from "../utils/money.js";
 
-export default function ActionCentre() {
+export default function ActionCentre({ onOpenSettings }) {
   const [customersWithDues, setCustomersWithDues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -52,8 +52,8 @@ export default function ActionCentre() {
             Action Centre
           </h2>
           <p className="text-sm text-slate-500">
-            Collect pending balances via convenience UPI QR, WhatsApp click-to-chat
-            reminders, and payment recording.
+            Collect pending balances via convenience UPI QR, WhatsApp
+            click-to-chat reminders, and payment recording.
           </p>
         </div>
         <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-right ring-1 ring-amber-200">
@@ -92,15 +92,15 @@ export default function ActionCentre() {
               className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
             >
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900">
+                <div className="min-w-0">
+                  <h3 className="truncate text-base font-semibold text-slate-900">
                     {c.name}
                   </h3>
                   <p className="text-xs text-slate-500">
                     Phone: {c.phone || "Not added"}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <span className="text-xs text-slate-500">Due</span>
                   <p className="text-lg font-bold text-amber-700">
                     {formatPaise(c.outstanding_balance_paise)}
@@ -112,21 +112,21 @@ export default function ActionCentre() {
                 <button
                   type="button"
                   onClick={() => setPaymentCustomer(c)}
-                  className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  className="min-h-[44px] rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
                   Record Payment
                 </button>
                 <button
                   type="button"
                   onClick={() => setQrCustomer(c)}
-                  className="rounded-lg border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="min-h-[44px] rounded-lg border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   UPI QR
                 </button>
                 <button
                   type="button"
                   onClick={() => setWhatsappCustomer(c)}
-                  className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                  className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                 >
                   WhatsApp Reminder
                 </button>
@@ -150,12 +150,14 @@ export default function ActionCentre() {
         <UpiQrModal
           customer={qrCustomer}
           onClose={() => setQrCustomer(null)}
+          onOpenSettings={onOpenSettings}
         />
       )}
       {whatsappCustomer && (
         <WhatsappModal
           customer={whatsappCustomer}
           onClose={() => setWhatsappCustomer(null)}
+          onPhoneUpdated={loadDues}
         />
       )}
     </div>

@@ -212,13 +212,13 @@ In every failure case the original image and a `documents` row (`extraction_fail
 - Free-tier availability, quotas and pricing for `gemini-3.8-flash`.
 - Handwriting accuracy on real khata pages (English, Hindi, Tamil, mixed scripts).
 
-**Decision:** default to `gemini-3.8-flash`, configured via `GEMINI_MODEL` so it can be swapped without code changes. Keep all Gemini calls inside `services/gemini_service.py` so a move to the Interactions API is a one-file change. In the first hours of the build, test the model on 3–5 real khata photos and check quota before building anything else.
+**Decision:** default to `gemini-3.5-flash-lite`, configured via `GEMINI_MODEL` so it can be swapped without code changes (`gemini-3.8-flash` returned `503`/`504` overload/deadline errors on this key, and `gemini-2.5-flash` returned `404` not found). Keep all Gemini calls inside `services/gemini_service.py` so a move to the Interactions API is a one-file change. In the first hours of the build, test the model on 3–5 real khata photos and check quota before building anything else.
 
 Sources: <https://ai.google.dev/gemini-api/docs/deprecations> · <https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash>
 
 ## 8. Database Design
 
-Six tables. All money is **integer paise** (₹150.50 = `15050`). Dates are stored as `YYYY-MM-DD` text and timestamps as UTC ISO text. SQLite foreign keys are enabled on every connection (`PRAGMA foreign_keys = ON`). There are no delete endpoints in the MVP; all foreign keys use `RESTRICT`.
+Six tables. All money is **integer paise** (₹150.50 = `15050`). Dates are stored as `YYYY-MM-DD` text and timestamps as UTC ISO text. SQLite foreign keys are enabled on every connection (`PRAGMA foreign_keys = ON`). Confirmed ledger rows are never deleted; `DELETE /api/customers/{id}` hard-deletes only empty accounts and archives accounts with history (`archived_at`) when `?force=true`. All foreign keys use `RESTRICT`.
 
 ```mermaid
 erDiagram
@@ -245,6 +245,8 @@ erDiagram
         text normalized_name
         text phone
         int opening_balance_paise
+        text notes
+        text archived_at
         text created_at
     }
     documents {
@@ -304,6 +306,7 @@ erDiagram
         text status
         text void_reason
         text voided_at
+        int corrects_payment_id FK
         text created_at
     }
 ```
@@ -320,7 +323,9 @@ erDiagram
 | `name` | As displayed. |
 | `normalized_name` | Output of the normalization function ([section 12](#12-customer-matching)), NOT NULL |
 | `phone` | Nullable. Stored as 12 digits `91XXXXXXXXXX` after validation. |
-| `opening_balance_paise` | Integer, `>= 0`, default 0. Set only when the customer is created. There is no endpoint to edit it. |
+| `opening_balance_paise` | Integer, `>= 0`, default 0. Editable only while the customer has no active transactions or payments (`409 OPENING_BALANCE_LOCKED` otherwise). |
+| `notes` | Nullable text note. |
+| `archived_at` | Nullable UTC ISO timestamp. Archived customers are hidden from lists, search, dashboard, Action Centre, and match suggestions, while ledger history stays in the DB. |
 | `created_at` | NOT NULL |
 | Constraints | **UNIQUE (`business_id`, `normalized_name`)**. If two real customers share a name, the shopkeeper adds a qualifier to the name (for example "Ramesh – Gandhi St"). |
 
@@ -374,6 +379,7 @@ erDiagram
 | `payment_method` | `cash`, `upi` or `other` |
 | `note` | Optional |
 | `status`, `void_reason`, `voided_at` | Same voiding rules as transactions |
+| `corrects_payment_id` | Self-FK, set when this row replaces a voided payment |
 | Indexes | (`customer_id`, `status`), (`business_id`, `payment_date`) |
 
 Enum values and the `> 0` / `>= 0` rules are enforced with database CHECK constraints as well as Pydantic validation.
@@ -506,17 +512,22 @@ All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "m
 | POST | `/documents/sample` | Load the labelled demo sample (offline). |
 | GET | `/documents/{id}` | Document status, staged rows, warnings and matches. Used to reload the review screen. |
 | GET | `/documents/{id}/image` | Stream the original image by document id. No public file URLs. |
-| POST | `/documents/{id}/retry` | Re-run extraction on the stored image. Only when `extraction_failed`. |
-| POST | `/documents/{id}/confirm` | Submit reviewed rows: per row `approve` or `reject`, edited fields, acknowledged warning codes, customer decision (link existing or create new with optional phone and opening balance), and any manual rows. Re-verifies, then atomically writes confirmed transactions. |
-| GET | `/customers?q=` | Search customers with outstanding balances. |
+| POST | `/documents/{id}/verify` | Statelessly re-verify edited review rows and return updated warnings, uncertain fields, and totals without DB writes. |
+| POST | `/documents/{id}/confirm` | Submit reviewed rows: per row `approve` or `reject`, edited fields, acknowledged warning codes, and customer decision (link existing or create new). Re-verifies, then atomically writes confirmed transactions. |
+| GET | `/customers?search=` | Search non-archived customers with outstanding balances. |
+| POST | `/customers` | Create a customer manually (`name`, optional `phone`, `opening_balance_paise`, `notes`). |
 | GET | `/customers/{id}` | Customer detail: opening balance, active and voided transactions with source document ids, payments, outstanding balance. |
-| PATCH | `/customers/{id}` | Update phone only (needed for WhatsApp). |
+| PATCH | `/customers/{id}` | Update `name`, `phone`, `notes`, or `opening_balance_paise` (locked with `409 OPENING_BALANCE_LOCKED` once active history exists). |
+| DELETE | `/customers/{id}` | Hard delete if zero transactions/payments; otherwise `409 CUSTOMER_HAS_HISTORY` unless `?force=true`, which archives (`archived_at`) and keeps history. |
 | POST | `/payments` | Record a partial or full payment. |
-| POST | `/payments/{id}/void` | Void a payment (reason required). |
-| POST | `/transactions/{id}/void` | Void a confirmed transaction (reason required), optionally with a replacement. |
+| PUT | `/payments/{id}` | Void-and-replace an active payment in one DB transaction (`corrects_payment_id`, mandatory `reason`). |
+| POST | `/payments/{id}/void` | Void a payment (mandatory `reason`). |
+| PUT | `/transactions/{id}` | Void-and-replace an active confirmed transaction in one DB transaction (`corrects_transaction_id`, mandatory `reason`). |
+| POST | `/transactions/{id}/void` | Void a confirmed transaction (mandatory `reason`). |
 | GET | `/customers/{id}/upi-qr` | UPI URI and Base64 PNG QR (optional `amount_paise`). |
 | GET | `/customers/{id}/whatsapp-reminder` | `wa.me` link and the pre-filled message. |
-| GET | `/dashboard` | Total receivable, customers with dues, documents awaiting review, pending rows with warnings, top balances. |
+| GET | `/settings` | Get shop name and UPI ID from `businesses` `id=1` (with `.env` fallback). |
+| PUT | `/settings` | Update shop name (1–60 chars) and UPI ID (`name@handle`). |
 
 "Overdue" is not part of the MVP dashboard because the data model has no due dates.
 
@@ -545,7 +556,7 @@ All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "m
 | Frontend | React + Vite + Tailwind CSS | Fast hot-reload, clean UI |
 | Backend | Python + FastAPI + Pydantic | Small monolith, auto-generated `/docs`, strict validation |
 | Database | SQLite + SQLAlchemy 2.0 | Zero setup, ORM with parameterised queries |
-| AI Vision | Gemini via `google-genai`, default model `gemini-3.8-flash` (configurable) | Multimodal extraction with structured JSON output. See [section 7](#7-gemini-extraction-contract) for what is and isn't verified. |
+| AI Vision | Gemini via `google-genai`, default model `gemini-3.5-flash-lite` (configurable) | Multimodal extraction with structured JSON output. See [section 7](#7-gemini-extraction-contract) for what is and isn't verified. |
 | Images | Pillow | Image validation and downscaling |
 | UPI QR | `qrcode[pil]` | QR images generated on the backend |
 | Reminders | WhatsApp `wa.me` click-to-chat | No messaging API cost or approval |
@@ -624,8 +635,8 @@ App: <http://localhost:5173> · API docs: <http://localhost:8000/docs>
 
 ```env
 GEMINI_API_KEY=your_api_key_here
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_TIMEOUT_SECONDS=30
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_TIMEOUT_SECONDS=60
 DATABASE_URL=sqlite:///./database/paper2app.db
 UPLOAD_DIR=./uploads
 MAX_UPLOAD_SIZE_MB=10

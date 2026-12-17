@@ -5,11 +5,12 @@ import {
   paiseToRupeesInput,
   parseRupeesToPaise,
 } from "../utils/money.js";
+import Modal from "./Modal.jsx";
 
 const DEFAULT_DISCLAIMER =
   "Convenience QR only. Confirm receipt in your UPI app before recording a payment.";
 
-export default function UpiQrModal({ customer, onClose }) {
+export default function UpiQrModal({ customer, onClose, onOpenSettings }) {
   const [amountInput, setAmountInput] = useState(
     paiseToRupeesInput(customer.outstanding_balance_paise)
   );
@@ -64,103 +65,100 @@ export default function UpiQrModal({ customer, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">
-              Convenience UPI QR
-            </h3>
-            <p className="text-sm text-slate-500">
-              {customer.name} · Outstanding:{" "}
-              <span className="font-semibold text-slate-900">
-                {formatPaise(customer.outstanding_balance_paise)}
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-          >
-            ✕
-          </button>
+    <Modal
+      title="Convenience UPI QR"
+      subtitle={`${customer.name} · Outstanding: ${formatPaise(
+        customer.outstanding_balance_paise
+      )}`}
+      onClose={onClose}
+    >
+      <form onSubmit={handleRefresh} className="flex gap-2">
+        <div className="relative flex-1">
+          <span className="pointer-events-none absolute left-3 top-3 text-sm text-slate-400">
+            ₹
+          </span>
+          <input
+            type="text"
+            value={amountInput}
+            onChange={(e) => setAmountInput(e.target.value)}
+            placeholder="Amount"
+            className="min-h-[44px] w-full rounded-lg border border-slate-300 py-1.5 pl-7 pr-3 text-sm"
+          />
         </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="min-h-[44px] shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+        >
+          {loading ? "Generating..." : "Refresh QR"}
+        </button>
+      </form>
 
-        <form onSubmit={handleRefresh} className="mt-4 flex gap-2">
-          <div className="relative flex-1">
-            <span className="pointer-events-none absolute left-3 top-2 text-sm text-slate-400">
-              ₹
-            </span>
-            <input
-              type="text"
-              value={amountInput}
-              onChange={(e) => setAmountInput(e.target.value)}
-              placeholder="Amount"
-              className="w-full rounded-lg border border-slate-300 py-1.5 pl-7 pr-3 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
-          >
-            {loading ? "Generating..." : "Refresh QR"}
-          </button>
-        </form>
-
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900"
-          >
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 space-y-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-900"
+        >
+          <div>
             <span className="font-bold">{error.code}:</span> {error.message}
           </div>
-        )}
-
-        {qrData && (
-          <div className="mt-4 space-y-4">
-            <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <img
-                src={qrData.qr_data_url}
-                alt={`UPI QR for ${customer.name}`}
-                className="h-52 w-52 rounded-lg bg-white p-2 shadow-sm"
-              />
-              <p className="mt-3 text-base font-bold text-slate-900">
-                {formatPaise(qrData.amount_paise)}
-              </p>
-              <p className="text-xs text-slate-500">{qrData.shop_name}</p>
-            </div>
-
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-              <code className="flex-1 truncate text-xs text-slate-700">
-                {qrData.upi_link}
-              </code>
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="shrink-0 rounded bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-300 hover:bg-slate-100"
-              >
-                {copied ? "Copied" : "Copy UPI Link"}
-              </button>
-            </div>
-
-            <div className="rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-950">
-              {qrData.disclaimer || DEFAULT_DISCLAIMER}
-            </div>
-          </div>
-        )}
-
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            Done
-          </button>
+          {error.code === "UPI_ID_NOT_CONFIGURED" && onOpenSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSettings();
+              }}
+              className="min-h-[44px] rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Open Shop Settings to Add UPI ID
+            </button>
+          )}
         </div>
+      )}
+
+      {qrData && (
+        <div className="mt-4 space-y-4">
+          <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <img
+              src={qrData.qr_data_url}
+              alt={`UPI QR for ${customer.name}`}
+              className="h-52 w-52 rounded-lg bg-white p-2 shadow-sm"
+            />
+            <p className="mt-3 text-base font-bold text-slate-900">
+              {formatPaise(qrData.amount_paise)}
+            </p>
+            <p className="text-xs text-slate-500">{qrData.shop_name}</p>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <code className="flex-1 truncate text-xs text-slate-700">
+              {qrData.upi_link}
+            </code>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="min-h-[36px] shrink-0 rounded bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-300 hover:bg-slate-100"
+            >
+              {copied ? "Copied" : "Copy UPI Link"}
+            </button>
+          </div>
+
+          <div className="rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-950">
+            {qrData.disclaimer || DEFAULT_DISCLAIMER}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[44px] rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+        >
+          Done
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

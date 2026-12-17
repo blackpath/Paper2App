@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCustomerDetail, getCustomers } from "../api/client.js";
-import { formatPaise } from "../utils/money.js";
+import { formatBalanceWithCredit, formatPaise } from "../utils/money.js";
 
 export default function Dashboard({ onNavigate }) {
   const [customers, setCustomers] = useState([]);
@@ -45,7 +45,8 @@ export default function Dashboard({ onNavigate }) {
   }, []);
 
   const totalPendingPaise = customers.reduce(
-    (sum, c) => sum + c.outstanding_balance_paise,
+    (sum, c) =>
+      c.outstanding_balance_paise > 0 ? sum + c.outstanding_balance_paise : sum,
     0
   );
   const customersWithDuesCount = customers.filter(
@@ -61,18 +62,18 @@ export default function Dashboard({ onNavigate }) {
             Live integer-paise summary across confirmed credit accounts.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => onNavigate("scan")}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             Scan &amp; Review
           </button>
           <button
             type="button"
             onClick={() => onNavigate("action")}
-            className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            className="min-h-[44px] rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             Go to Action Centre
           </button>
@@ -134,7 +135,7 @@ export default function Dashboard({ onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate("action")}
-            className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
+            className="min-h-[36px] text-xs font-medium text-indigo-600 hover:text-indigo-800"
           >
             Collect dues →
           </button>
@@ -143,31 +144,42 @@ export default function Dashboard({ onNavigate }) {
         {loading ? (
           <p className="py-4 text-sm text-slate-500">Loading balances...</p>
         ) : customers.length === 0 ? (
-          <p className="py-4 text-sm text-slate-500">
-            No customer accounts yet. Start by scanning or loading the sample
-            khata in Scan &amp; Review.
-          </p>
+          <div className="py-6 text-center">
+            <p className="text-sm text-slate-500">
+              No customer accounts yet. Start by scanning or loading the sample
+              khata.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate("scan")}
+              className="mt-3 min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Go to Scan &amp; Review
+            </button>
+          </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {customers.map((c) => (
               <div
                 key={c.id}
-                className="flex items-center justify-between py-3 text-sm"
+                className="flex items-center justify-between gap-2 py-3 text-sm"
               >
-                <div>
-                  <p className="font-medium text-slate-900">{c.name}</p>
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-slate-900">{c.name}</p>
                   <p className="text-xs text-slate-500">
                     {c.phone || "No phone"}
                   </p>
                 </div>
                 <span
-                  className={`font-bold ${
+                  className={`shrink-0 font-bold ${
                     c.outstanding_balance_paise > 0
                       ? "text-amber-700"
+                      : c.outstanding_balance_paise < 0
+                      ? "text-indigo-700"
                       : "text-emerald-700"
                   }`}
                 >
-                  {formatPaise(c.outstanding_balance_paise)}
+                  {formatBalanceWithCredit(c.outstanding_balance_paise)}
                 </span>
               </div>
             ))}

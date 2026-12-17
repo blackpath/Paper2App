@@ -3,12 +3,11 @@
  * Uses integer arithmetic only; never uses floating-point division.
  */
 export function formatPaise(paise) {
-  if (paise === null || paise === undefined || Number.isNaN(Number(paise))) {
+  if (typeof paise !== "number" || !Number.isInteger(paise)) {
     return "—";
   }
-  const intPaise = Math.trunc(Number(paise));
-  const sign = intPaise < 0 ? "-" : "";
-  const absPaise = Math.abs(intPaise);
+  const sign = paise < 0 ? "-" : "";
+  const absPaise = Math.abs(paise);
   const rupees = Math.floor(absPaise / 100);
   const remPaise = absPaise % 100;
   return `${sign}₹${rupees.toLocaleString("en-IN")}.${String(remPaise).padStart(2, "0")}`;
@@ -18,25 +17,24 @@ export function formatPaise(paise) {
  * Format an outstanding balance, displaying negative balances as "credit".
  */
 export function formatBalanceWithCredit(paise) {
-  if (paise === null || paise === undefined || Number.isNaN(Number(paise))) {
+  if (typeof paise !== "number" || !Number.isInteger(paise)) {
     return "—";
   }
-  const intPaise = Math.trunc(Number(paise));
-  if (intPaise < 0) {
-    return `${formatPaise(Math.abs(intPaise))} credit`;
+  if (paise < 0) {
+    return `${formatPaise(Math.abs(paise))} credit`;
   }
-  return formatPaise(intPaise);
+  return formatPaise(paise);
 }
 
 /**
  * Convert integer paise to an editable rupees string without floats.
  */
 export function paiseToRupeesInput(paise) {
-  if (paise === null || paise === undefined) return "";
-  const intPaise = Math.trunc(Number(paise));
-  if (intPaise <= 0) return "";
-  const rupees = Math.floor(intPaise / 100);
-  const remPaise = intPaise % 100;
+  if (typeof paise !== "number" || !Number.isInteger(paise) || paise <= 0) {
+    return "";
+  }
+  const rupees = Math.floor(paise / 100);
+  const remPaise = paise % 100;
   if (remPaise === 0) return String(rupees);
   return `${rupees}.${String(remPaise).padStart(2, "0")}`;
 }
