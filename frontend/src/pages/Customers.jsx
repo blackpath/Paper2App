@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { getCustomerDetail, getCustomers } from "../api/client.js";
+import EditPaymentModal from "../components/EditPaymentModal.jsx";
+import EditTransactionModal from "../components/EditTransactionModal.jsx";
 import PaymentModal from "../components/PaymentModal.jsx";
 import UpiQrModal from "../components/UpiQrModal.jsx";
+import VoidModal from "../components/VoidModal.jsx";
 import WhatsappModal from "../components/WhatsappModal.jsx";
-import { formatPaise } from "../utils/money.js";
+import { formatBalanceWithCredit, formatPaise } from "../utils/money.js";
 
-export default function Customers() {
+export default function Customers({ onOpenSettings }) {
   const [search, setSearch] = useState("");
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -17,6 +20,9 @@ export default function Customers() {
   const [paymentCustomer, setPaymentCustomer] = useState(null);
   const [qrCustomer, setQrCustomer] = useState(null);
   const [whatsappCustomer, setWhatsappCustomer] = useState(null);
+  const [editingTx, setEditingTx] = useState(null);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [voidTarget, setVoidTarget] = useState(null);
 
   async function loadCustomers(query = search) {
     setLoading(true);
@@ -58,12 +64,26 @@ export default function Customers() {
     loadCustomers(search);
   }
 
-  function handlePaymentSuccess() {
-    const refreshedId = paymentCustomer?.id;
-    setPaymentCustomer(null);
+  function refreshAll() {
     loadCustomers(search);
-    if (refreshedId && selectedDetail?.id === refreshedId) {
-      loadDetail(refreshedId);
+    if (selectedDetail?.id) {
+      loadDetail(selectedDetail.id);
+    }
+  }
+
+  // Map voided record IDs -> replacement IDs for "corrected by #id" links
+  const txCorrectedBy = new Map();
+  const paymentCorrectedBy = new Map();
+  if (selectedDetail) {
+    for (const tx of selectedDetail.confirmed_transactions) {
+      if (tx.corrects_transaction_id) {
+        txCorrectedBy.set(tx.corrects_transaction_id, tx.id);
+      }
+    }
+    for (const p of selectedDetail.payments) {
+      if (p.corrects_payment_id) {
+        paymentCorrectedBy.set(p.corrects_payment_id, p.id);
+      }
     }
   }
 
@@ -83,11 +103,11 @@ export default function Customers() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search customer name..."
-            className="w-60 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+            className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none sm:w-60"
           />
           <button
             type="submit"
-            className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            className="min-h-[44px] shrink-0 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
           >
             Search
           </button>
@@ -105,7 +125,7 @@ export default function Customers() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Customer List */}
-        <div className="space-y-3 lg:col-span-7">
+        <div className="space-y-3 lg:col-span-6">
           {loading ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
               Loading customers...
@@ -118,6 +138,7 @@ export default function Customers() {
           ) : (
             customers.map((c) => {
               const hasDue = c.outstanding_balance_paise > 0;
+              const isCredit = c.outstanding_balance_paise < 0;
               const isSelected = selectedDetail?.id === c.id;
               return (
                 <div
@@ -129,8 +150,10 @@ export default function Customers() {
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">{c.name}</h3>
+                    <div className="min-w-0">
+                      <h3 className="truncate font-semibold text-slate-900">
+                        {c.name}
+                      </h3>
                       <p className="text-xs text-slate-500">
                         Phone: {c.phone || "Not added"}
                       </p>
@@ -139,10 +162,14 @@ export default function Customers() {
                       <span className="text-xs text-slate-500">Balance</span>
                       <p
                         className={`text-base font-bold ${
-                          hasDue ? "text-amber-700" : "text-emerald-700"
+                          hasDue
+                            ? "text-amber-700"
+                            : isCredit
+                            ? "text-indigo-700"
+                            : "text-emerald-700"
                         }`}
                       >
-                        {formatPaise(c.outstanding_balance_paise)}
+                        {formatBalanceWithCredit(c.outstanding_balance_paise)}
                       </p>
                     </div>
                   </div>
@@ -151,7 +178,7 @@ export default function Customers() {
                     <button
                       type="button"
                       onClick={() => loadDetail(c.id)}
-                      className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="min-h-[44px] rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                     >
                       View
                     </button>
@@ -159,7 +186,7 @@ export default function Customers() {
                       type="button"
                       disabled={!hasDue}
                       onClick={() => setPaymentCustomer(c)}
-                      className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                      className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                     >
                       Record Payment
                     </button>
@@ -167,7 +194,7 @@ export default function Customers() {
                       type="button"
                       disabled={!hasDue}
                       onClick={() => setQrCustomer(c)}
-                      className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-[44px] rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       UPI QR
                     </button>
@@ -175,7 +202,7 @@ export default function Customers() {
                       type="button"
                       disabled={!hasDue}
                       onClick={() => setWhatsappCustomer(c)}
-                      className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       WhatsApp
                     </button>
@@ -187,7 +214,7 @@ export default function Customers() {
         </div>
 
         {/* Customer Detail Panel */}
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-6">
           {detailLoading ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
               Loading customer ledger...
@@ -199,7 +226,7 @@ export default function Customers() {
             </div>
           ) : (
             <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
                     {selectedDetail.name}
@@ -208,11 +235,24 @@ export default function Customers() {
                     Phone: {selectedDetail.phone || "Not added"} · Opening:{" "}
                     {formatPaise(selectedDetail.opening_balance_paise)}
                   </p>
+                  {selectedDetail.notes && (
+                    <p className="mt-1 text-xs text-slate-600">
+                      Notes: {selectedDetail.notes}
+                    </p>
+                  )}
                 </div>
                 <div className="text-right">
                   <span className="text-xs text-slate-500">Outstanding</span>
-                  <p className="text-lg font-bold text-slate-900">
-                    {formatPaise(selectedDetail.outstanding_balance_paise)}
+                  <p
+                    className={`text-lg font-bold ${
+                      selectedDetail.outstanding_balance_paise < 0
+                        ? "text-indigo-700"
+                        : "text-slate-900"
+                    }`}
+                  >
+                    {formatBalanceWithCredit(
+                      selectedDetail.outstanding_balance_paise
+                    )}
                   </p>
                 </div>
               </div>
@@ -222,21 +262,21 @@ export default function Customers() {
                   <button
                     type="button"
                     onClick={() => setPaymentCustomer(selectedDetail)}
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                    className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
                   >
                     Record Payment
                   </button>
                   <button
                     type="button"
                     onClick={() => setQrCustomer(selectedDetail)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="min-h-[44px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     Show UPI QR
                   </button>
                   <button
                     type="button"
                     onClick={() => setWhatsappCustomer(selectedDetail)}
-                    className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                    className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                   >
                     WhatsApp Reminder
                   </button>
@@ -254,33 +294,92 @@ export default function Customers() {
                       No confirmed credit transactions yet.
                     </p>
                   ) : (
-                    selectedDetail.confirmed_transactions.map((tx) => (
-                      <div
-                        key={tx.id}
-                        className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between font-semibold text-slate-900">
-                          <span>{tx.transaction_date}</span>
-                          <span>{formatPaise(tx.confirmed_total_paise)}</span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                          <span>Doc #{tx.document_id}</span>
-                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">
-                            {tx.status}
-                          </span>
-                          {tx.was_edited && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900">
-                              Edited
+                    selectedDetail.confirmed_transactions.map((tx) => {
+                      const isVoided = tx.status === "voided";
+                      const replacementId = txCorrectedBy.get(tx.id);
+                      return (
+                        <div
+                          key={tx.id}
+                          className={`rounded-lg border p-3 text-xs ${
+                            isVoided
+                              ? "border-slate-200 bg-slate-100 text-slate-400"
+                              : "border-slate-200 bg-slate-50 text-slate-800"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-semibold">
+                            <span className={isVoided ? "line-through" : ""}>
+                              #{tx.id} · {tx.transaction_date}
                             </span>
+                            <span className={isVoided ? "line-through" : ""}>
+                              {formatPaise(tx.confirmed_total_paise)}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span>Doc #{tx.document_id}</span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 ${
+                                isVoided
+                                  ? "bg-slate-200 text-slate-600"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {tx.status}
+                            </span>
+                            {tx.was_edited && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900">
+                                Edited
+                              </span>
+                            )}
+                            {tx.corrects_transaction_id && (
+                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-700">
+                                corrects #{tx.corrects_transaction_id}
+                              </span>
+                            )}
+                            {replacementId && (
+                              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">
+                                corrected by #{replacementId}
+                              </span>
+                            )}
+                          </div>
+                          {tx.void_reason && (
+                            <p className="mt-1 text-[11px] text-rose-700">
+                              Void reason: {tx.void_reason}
+                            </p>
+                          )}
+                          {tx.audit_note && (
+                            <p className="mt-1 text-[11px] opacity-80">
+                              {tx.audit_note}
+                            </p>
+                          )}
+                          {!isVoided && (
+                            <div className="mt-2 flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingTx(tx)}
+                                className="min-h-[36px] rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVoidTarget({
+                                    kind: "transaction",
+                                    id: tx.id,
+                                    label: `Transaction #${tx.id} (${formatPaise(
+                                      tx.confirmed_total_paise
+                                    )})`,
+                                  })
+                                }
+                                className="min-h-[36px] rounded border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                              >
+                                Void
+                              </button>
+                            </div>
                           )}
                         </div>
-                        {tx.audit_note && (
-                          <p className="mt-1 text-[11px] text-slate-600">
-                            {tx.audit_note}
-                          </p>
-                        )}
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -295,27 +394,89 @@ export default function Customers() {
                       No payments recorded yet.
                     </p>
                   ) : (
-                    selectedDetail.payments.map((p) => (
-                      <div
-                        key={p.id}
-                        className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between font-semibold text-slate-900">
-                          <span>
-                            {p.payment_date} · {p.payment_method.toUpperCase()}
-                          </span>
-                          <span className="text-emerald-700">
-                            -{formatPaise(p.amount_paise)}
-                          </span>
+                    selectedDetail.payments.map((p) => {
+                      const isVoided = p.status === "voided";
+                      const replacementId = paymentCorrectedBy.get(p.id);
+                      return (
+                        <div
+                          key={p.id}
+                          className={`rounded-lg border p-3 text-xs ${
+                            isVoided
+                              ? "border-slate-200 bg-slate-100 text-slate-400"
+                              : "border-slate-200 bg-slate-50 text-slate-800"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-semibold">
+                            <span className={isVoided ? "line-through" : ""}>
+                              #{p.id} · {p.payment_date} ·{" "}
+                              {p.payment_method.toUpperCase()}
+                            </span>
+                            <span
+                              className={
+                                isVoided
+                                  ? "line-through"
+                                  : "text-emerald-700"
+                              }
+                            >
+                              -{formatPaise(p.amount_paise)}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={`rounded px-1.5 py-0.5 ${
+                                isVoided
+                                  ? "bg-slate-200 text-slate-600"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {p.status}
+                            </span>
+                            {p.corrects_payment_id && (
+                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-700">
+                                corrects #{p.corrects_payment_id}
+                              </span>
+                            )}
+                            {replacementId && (
+                              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">
+                                corrected by #{replacementId}
+                              </span>
+                            )}
+                            {p.note && <span>{p.note}</span>}
+                          </div>
+                          {p.void_reason && (
+                            <p className="mt-1 text-[11px] text-rose-700">
+                              Void reason: {p.void_reason}
+                            </p>
+                          )}
+                          {!isVoided && (
+                            <div className="mt-2 flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingPayment(p)}
+                                className="min-h-[36px] rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVoidTarget({
+                                    kind: "payment",
+                                    id: p.id,
+                                    label: `Payment #${p.id} (${formatPaise(
+                                      p.amount_paise
+                                    )})`,
+                                  })
+                                }
+                                className="min-h-[36px] rounded border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                              >
+                                Void
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-500">
-                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">
-                            {p.status}
-                          </span>
-                          {p.note && <span>{p.note}</span>}
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -328,19 +489,56 @@ export default function Customers() {
         <PaymentModal
           customer={paymentCustomer}
           onClose={() => setPaymentCustomer(null)}
-          onSuccess={handlePaymentSuccess}
+          onSuccess={() => {
+            setPaymentCustomer(null);
+            refreshAll();
+          }}
         />
       )}
       {qrCustomer && (
         <UpiQrModal
           customer={qrCustomer}
           onClose={() => setQrCustomer(null)}
+          onOpenSettings={onOpenSettings}
         />
       )}
       {whatsappCustomer && (
         <WhatsappModal
           customer={whatsappCustomer}
           onClose={() => setWhatsappCustomer(null)}
+          onPhoneUpdated={refreshAll}
+        />
+      )}
+      {editingTx && (
+        <EditTransactionModal
+          transaction={editingTx}
+          onClose={() => setEditingTx(null)}
+          onSaved={() => {
+            setEditingTx(null);
+            refreshAll();
+          }}
+        />
+      )}
+      {editingPayment && (
+        <EditPaymentModal
+          payment={editingPayment}
+          onClose={() => setEditingPayment(null)}
+          onSaved={() => {
+            setEditingPayment(null);
+            refreshAll();
+          }}
+        />
+      )}
+      {voidTarget && (
+        <VoidModal
+          kind={voidTarget.kind}
+          recordId={voidTarget.id}
+          label={voidTarget.label}
+          onClose={() => setVoidTarget(null)}
+          onVoided={() => {
+            setVoidTarget(null);
+            refreshAll();
+          }}
         />
       )}
     </div>

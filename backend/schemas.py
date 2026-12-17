@@ -172,6 +172,7 @@ class PaymentOut(BaseModel):
     status: str
     void_reason: Optional[str] = None
     voided_at: Optional[str] = None
+    corrects_payment_id: Optional[int] = None
     created_at: str
 
 
@@ -214,13 +215,13 @@ class EditTransactionRequest(BaseModel):
     items: list[EditTransactionItemInput] = Field(min_length=1)
     transaction_date: str
     audit_note: Optional[str] = None
-    reason: str = Field(min_length=1)
+    reason: str = Field(min_length=3)
 
 
 class VoidRequest(BaseModel):
     """Request body for voiding a confirmed transaction or payment."""
 
-    reason: str = Field(min_length=1)
+    reason: str = Field(min_length=3)
 
 
 class EditPaymentRequest(BaseModel):
@@ -228,9 +229,10 @@ class EditPaymentRequest(BaseModel):
 
     amount_paise: int = Field(gt=0)
     payment_method: Literal["cash", "upi", "other"]
+    payment_date: Optional[str] = None
     paid_at: Optional[str] = None
     note: Optional[str] = None
-    reason: str = Field(min_length=1)
+    reason: str = Field(min_length=3)
 
 
 class SettingsOut(BaseModel):

@@ -200,7 +200,7 @@ def test_edit_and_void_transactions_and_payments(client):
     pid = r_pay.json()["payment"]["id"]
     assert r_pay.json()["outstanding_balance_paise"] == 50000
 
-    # Edit payment: 20000 -> 30000 (balance becomes 40000)
+    # Edit payment: 20000 -> 30000 (balance becomes 40000), sets corrects_payment_id
     r_edit_pay = api.put(
         f"/api/payments/{pid}",
         json={
@@ -211,6 +211,7 @@ def test_edit_and_void_transactions_and_payments(client):
     )
     assert r_edit_pay.status_code == 200
     new_pid = r_edit_pay.json()["payment"]["id"]
+    assert r_edit_pay.json()["payment"]["corrects_payment_id"] == pid
     assert r_edit_pay.json()["outstanding_balance_paise"] == 40000
 
     # Edit payment over balance without old payment (70000 max): 80000 -> 422 PAYMENT_EXCEEDS_BALANCE
@@ -219,21 +220,35 @@ def test_edit_and_void_transactions_and_payments(client):
         json={
             "amount_paise": 80000,
             "payment_method": "upi",
-            "reason": "Typo",
+            "reason": "Typo in amount",
         },
     )
     assert r_over_pay.status_code == 422
     assert r_over_pay.json()["error"]["code"] == "PAYMENT_EXCEEDS_BALANCE"
 
-    # Void payment -> balance returns to 70000
+    # Reason < 3 chars rejected
+    r_short_reason = api.post(f"/api/payments/{new_pid}/void", json={"reason": "no"})
+    assert r_short_reason.status_code == 422
+
+    # Void transaction first -> balance becomes negative (-30000 credit)
+    r_void_tx = api.post(f"/api/transactions/{new_tx['id']}/void", json={"reason": "Cancelled sale"})
+    assert r_void_tx.status_code == 200
+    assert r_void_tx.json()["outstanding_balance_paise"] == -30000
+
+    # Double void -> 409 ALREADY_VOIDED
+    r_double_void_tx = api.post(f"/api/transactions/{new_tx['id']}/void", json={"reason": "Again"})
+    assert r_double_void_tx.status_code == 409
+    assert r_double_void_tx.json()["error"]["code"] == "ALREADY_VOIDED"
+
+    # Void payment -> balance returns to 0
     r_void_pay = api.post(f"/api/payments/{new_pid}/void", json={"reason": "Bounced"})
     assert r_void_pay.status_code == 200
-    assert r_void_pay.json()["outstanding_balance_paise"] == 70000
+    assert r_void_pay.json()["outstanding_balance_paise"] == 0
 
-    # Void transaction -> balance returns to 0
-    r_void_tx = api.post(f"/api/transactions/{new_tx['id']}/void", json={"reason": "Cancelled"})
-    assert r_void_tx.status_code == 200
-    assert r_void_tx.json()["outstanding_balance_paise"] == 0
+    # Double void payment -> 409 ALREADY_VOIDED
+    r_double_void_pay = api.post(f"/api/payments/{new_pid}/void", json={"reason": "Again"})
+    assert r_double_void_pay.status_code == 409
+    assert r_double_void_pay.json()["error"]["code"] == "ALREADY_VOIDED"
 
 
 def test_settings_update_and_upi_qr_uses_db_value(client, monkeypatch):
