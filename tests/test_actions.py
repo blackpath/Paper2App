@@ -135,7 +135,7 @@ class TestReminderServiceUnit:
 
 
 class TestActionsRoutes:
-    def test_upi_qr_endpoint_success_and_guards(self, db_session_and_client):
+    def test_upi_qr_endpoint_success_and_guards(self, db_session_and_client, monkeypatch):
         TestSessionLocal, client = db_session_and_client
 
         # Success for customer 1 (balance 48000)
@@ -156,7 +156,8 @@ class TestActionsRoutes:
         assert r_zero.status_code == 422
         assert r_zero.json()["error"]["code"] == "VALIDATION_ERROR"
 
-        # Missing UPI ID in business -> 422 UPI_ID_NOT_CONFIGURED
+        # Missing UPI ID in business AND env -> 422 UPI_ID_NOT_CONFIGURED
+        monkeypatch.setattr("config.SHOP_UPI_ID", "")
         with TestSessionLocal() as db:
             biz = db.get(Business, 1)
             biz.upi_id = ""

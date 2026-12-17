@@ -53,8 +53,16 @@ def get_customer_upi_qr(
         )
 
     business = db.get(Business, 1)
-    shop_name = business.name if business else config.SHOP_NAME
-    upi_id = (business.upi_id if business else config.SHOP_UPI_ID) or ""
+    shop_name = (
+        business.name.strip()
+        if business and business.name and business.name.strip()
+        else config.SHOP_NAME
+    )
+    upi_id = (
+        business.upi_id.strip()
+        if business and business.upi_id and business.upi_id.strip()
+        else config.SHOP_UPI_ID
+    ) or ""
 
     return generate_upi_qr(
         target_paise,
@@ -89,8 +97,16 @@ def get_customer_whatsapp_reminder(
         )
 
     business = db.get(Business, 1)
-    shop_name = business.name if business else config.SHOP_NAME
-    upi_id = business.upi_id if business else config.SHOP_UPI_ID
+    shop_name = (
+        business.name.strip()
+        if business and business.name and business.name.strip()
+        else config.SHOP_NAME
+    )
+    upi_id = (
+        business.upi_id.strip()
+        if business and business.upi_id and business.upi_id.strip()
+        else config.SHOP_UPI_ID
+    )
 
     return build_whatsapp_reminder(
         phone=customer.phone,
