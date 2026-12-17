@@ -654,7 +654,7 @@ Never commit a real API key.
 
 ## Deployment (Render + Vercel)
 
-> **Security notice:** The MVP has no user authentication. Any public deployment should only hold sample or demo data.
+> **Security notice:** The MVP has no real user authentication. The optional `APP_ACCESS_CODE` is a simple shared-secret gate (`X-Access-Code` header), not real authentication. Any public deployment should only hold sample or demo data.
 
 ### Deploy order
 1. **Deploy the backend on Render** (using [render.yaml](render.yaml)):

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  downloadAuthorizedCsv,
   getCustomerStatement,
   getCustomerStatementCsvUrl,
 } from "../api/client.js";
@@ -48,13 +49,18 @@ export default function StatementModal({ customer, onClose }) {
       {stmt && (
         <div className="space-y-4">
           <div className="no-print flex flex-wrap justify-end gap-2">
-            <a
-              href={getCustomerStatementCsvUrl(customer.id)}
-              download={`statement-${customer.id}.csv`}
-              className="flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            <button
+              type="button"
+              onClick={() =>
+                downloadAuthorizedCsv(
+                  getCustomerStatementCsvUrl(customer.id),
+                  `statement-${customer.id}.csv`
+                ).catch(() => {})
+              }
+              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               Export CSV
-            </a>
+            </button>
             <button
               type="button"
               onClick={() => window.print()}

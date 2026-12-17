@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   confirmDocument,
+  fetchAuthorizedBlobUrl,
   getCustomers,
   getDocumentImageUrl,
   loadSampleDocument,
@@ -99,8 +100,34 @@ export default function UploadReview() {
   const [dragActive, setDragActive] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [lastRemovedId, setLastRemovedId] = useState(null);
+  const [imageBlobUrl, setImageBlobUrl] = useState(null);
   const verifyTimerRef = useRef(null);
   const skipNextVerifyRef = useRef(false);
+
+  useEffect(() => {
+    if (!docData?.id) {
+      setImageBlobUrl(null);
+      return undefined;
+    }
+    let active = true;
+    let createdUrl = null;
+    fetchAuthorizedBlobUrl(getDocumentImageUrl(docData.id))
+      .then((url) => {
+        if (!active) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        createdUrl = url;
+        setImageBlobUrl(url);
+      })
+      .catch(() => {
+        if (active) setImageBlobUrl(null);
+      });
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [docData?.id]);
 
   useEffect(() => {
     getCustomers()
@@ -470,13 +497,19 @@ export default function UploadReview() {
               </button>
             </div>
             <div className="max-h-[72vh] overflow-auto rounded-lg border border-slate-200 bg-slate-100 p-2">
-              <img
-                src={getDocumentImageUrl(docData.id)}
-                alt={docData.original_filename}
-                className={`rounded object-contain transition-transform ${
-                  zoomed ? "w-[150%] max-w-none" : "w-full"
-                }`}
-              />
+              {imageBlobUrl ? (
+                <img
+                  src={imageBlobUrl}
+                  alt={docData.original_filename}
+                  className={`rounded object-contain transition-transform ${
+                    zoomed ? "w-[150%] max-w-none" : "w-full"
+                  }`}
+                />
+              ) : (
+                <div className="flex h-48 items-center justify-center text-xs text-slate-500">
+                  Loading image...
+                </div>
+              )}
             </div>
           </div>
 

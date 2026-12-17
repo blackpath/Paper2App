@@ -14,10 +14,44 @@ export class ApiError extends Error {
   }
 }
 
+const ACCESS_CODE_STORAGE_KEY = "paper2app_access_code";
+
+export function getStoredAccessCode() {
+  try {
+    return sessionStorage.getItem(ACCESS_CODE_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredAccessCode(code) {
+  try {
+    if (code) {
+      sessionStorage.setItem(ACCESS_CODE_STORAGE_KEY, code);
+    } else {
+      sessionStorage.removeItem(ACCESS_CODE_STORAGE_KEY);
+    }
+  } catch {
+    // sessionStorage unavailable
+  }
+}
+
+function buildAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  const code = getStoredAccessCode();
+  if (code) {
+    headers["X-Access-Code"] = code;
+  }
+  return headers;
+}
+
 async function request(path, options = {}) {
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}`, options);
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: buildAuthHeaders(options.headers || {}),
+    });
   } catch (err) {
     throw new ApiError(
       0,
@@ -36,10 +70,39 @@ async function request(path, options = {}) {
     const code = data?.error?.code || `HTTP_${response.status}`;
     const message =
       data?.error?.message || response.statusText || "Request failed.";
+    if (response.status === 401 && code === "ACCESS_CODE_REQUIRED") {
+      window.dispatchEvent(new CustomEvent("paper2app:access-code-required"));
+    }
     throw new ApiError(response.status, code, message);
   }
 
   return data;
+}
+
+export async function fetchAuthorizedBlobUrl(url) {
+  const response = await fetch(url, { headers: buildAuthHeaders() });
+  if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent("paper2app:access-code-required"));
+    }
+    throw new ApiError(response.status, `HTTP_${response.status}`, "Failed to load resource.");
+  }
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
+}
+
+export async function downloadAuthorizedCsv(url, filename) {
+  const blobUrl = await fetchAuthorizedBlobUrl(url);
+  try {
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
 }
 
 export function uploadDocument(file) {

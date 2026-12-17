@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IS_CONFIG_MISSING } from "./api/client.js";
+import AccessCodeModal from "./components/AccessCodeModal.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import ActionCentre from "./pages/ActionCentre.jsx";
@@ -17,6 +18,21 @@ const TABS = [
 export default function App() {
   const [activeTab, setActiveTab] = useState("scan");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accessCodeOpen, setAccessCodeOpen] = useState(false);
+  const [accessEpoch, setAccessEpoch] = useState(0);
+
+  useEffect(() => {
+    function onAccessRequired() {
+      setAccessCodeOpen(true);
+    }
+    window.addEventListener("paper2app:access-code-required", onAccessRequired);
+    return () => {
+      window.removeEventListener(
+        "paper2app:access-code-required",
+        onAccessRequired
+      );
+    };
+  }, []);
 
   if (IS_CONFIG_MISSING) {
     return (
@@ -89,7 +105,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        <main key={accessEpoch} className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
           {activeTab === "scan" && <UploadReview />}
           {activeTab === "customers" && (
             <Customers onOpenSettings={() => setSettingsOpen(true)} />
@@ -127,6 +143,15 @@ export default function App() {
 
         {settingsOpen && (
           <SettingsModal onClose={() => setSettingsOpen(false)} />
+        )}
+        {accessCodeOpen && (
+          <AccessCodeModal
+            onClose={() => setAccessCodeOpen(false)}
+            onSaved={() => {
+              setAccessCodeOpen(false);
+              setAccessEpoch((n) => n + 1);
+            }}
+          />
         )}
       </div>
     </ToastProvider>

@@ -1,3 +1,4 @@
+import hmac
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -8,6 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+import config
 from config import ALLOWED_ORIGINS, SHOP_NAME, SHOP_UPI_ID
 from database import SessionLocal, get_db, init_db
 from models import Business
@@ -42,6 +44,27 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Paper2App API", lifespan=lifespan)
+
+@app.middleware("http")
+async def access_code_gate(request: Request, call_next):
+    """Optional shared-secret gate for /api/* routes (except /api/health and OPTIONS)."""
+    expected = config.APP_ACCESS_CODE
+    path = request.url.path
+    if (
+        expected
+        and request.method != "OPTIONS"
+        and path.startswith("/api")
+        and path != "/api/health"
+    ):
+        provided = request.headers.get("X-Access-Code", "")
+        if not hmac.compare_digest(provided, expected):
+            return error_response(
+                status_code=401,
+                code="ACCESS_CODE_REQUIRED",
+                message="Valid X-Access-Code header is required.",
+            )
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

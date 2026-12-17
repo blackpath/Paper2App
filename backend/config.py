@@ -47,3 +47,4 @@ ALLOWED_ORIGINS: list[str] = [
 
 SHOP_NAME: str = os.getenv("SHOP_NAME", "Your Shop Name")
 SHOP_UPI_ID: str = os.getenv("SHOP_UPI_ID", "yourshop@upi")
+APP_ACCESS_CODE: str = os.getenv("APP_ACCESS_CODE", "").strip()

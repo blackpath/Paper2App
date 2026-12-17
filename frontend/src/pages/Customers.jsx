@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  downloadAuthorizedCsv,
   getCustomerDetail,
   getCustomers,
   getCustomersCsvUrl,
@@ -124,13 +125,17 @@ export default function Customers({ onOpenSettings }) {
               Search
             </button>
           </form>
-          <a
-            href={getCustomersCsvUrl()}
-            download="customers.csv"
-            className="flex min-h-[44px] shrink-0 items-center rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          <button
+            type="button"
+            onClick={() =>
+              downloadAuthorizedCsv(getCustomersCsvUrl(), "customers.csv").catch(
+                () => {}
+              )
+            }
+            className="min-h-[44px] shrink-0 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Export CSV
-          </a>
+          </button>
           <button
             type="button"
             onClick={() => setAddCustomerOpen(true)}
