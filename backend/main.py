@@ -1,0 +1,67 @@
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from config import ALLOWED_ORIGINS, SHOP_NAME, SHOP_UPI_ID
+from database import SessionLocal, get_db, init_db
+from models import Business
+
+
+def _seed_default_business() -> None:
+    """Idempotently seed business id=1 from SHOP_NAME and SHOP_UPI_ID."""
+    db = SessionLocal()
+    try:
+        existing = db.get(Business, 1)
+        if existing is None:
+            business = Business(
+                id=1,
+                name=SHOP_NAME,
+                upi_id=SHOP_UPI_ID or None,
+                created_at=datetime.now(timezone.utc).isoformat(),
+            )
+            db.add(business)
+            db.commit()
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize database tables and seed default business on startup."""
+    init_db()
+    _seed_default_business()
+    yield
+
+
+app = FastAPI(title="Paper2App API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+def health_check(db: Session = Depends(get_db)):
+    """Check server and SQLite database connectivity."""
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ok", "database": "connected"}
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": {
+                    "code": "DATABASE_UNAVAILABLE",
+                    "message": "Database connectivity check failed.",
+                }
+            },
+        )
