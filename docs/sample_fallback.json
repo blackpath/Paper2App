@@ -1,0 +1,44 @@
+{
+  "rows": [
+    {
+      "customer_name_raw": "Priya Apt 302",
+      "entry_date_raw": "17/12/2026",
+      "items": [
+        {
+          "description": "Rice 5kg",
+          "amount_text": "₹ 340"
+        },
+        {
+          "description": "Toor Dal 1kg",
+          "amount_text": "₹ 160"
+        },
+        {
+          "description": "Cooking Oil 1L",
+          "amount_text": "₹ 180"
+        }
+      ],
+      "written_total_text": "₹ 620",
+      "uncertain_fields": [],
+      "is_repayment_like": false
+    },
+    {
+      "customer_name_raw": "Ramesh Kumar",
+      "entry_date_raw": "17/12/2026",
+      "items": [
+        {
+          "description": "Sugar 2kg",
+          "amount_text": "₹ 120"
+        },
+        {
+          "description": "Tea Powder",
+          "amount_text": "₹ 85"
+        }
+      ],
+      "written_total_text": "₹ 205",
+      "uncertain_fields": [
+        "rows[1].items[1].amount"
+      ],
+      "is_repayment_like": false
+    }
+  ]
+}

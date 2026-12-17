@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from config import ALLOWED_ORIGINS, SHOP_NAME, SHOP_UPI_ID
 from database import SessionLocal, get_db, init_db
 from models import Business
+from routes import documents
+from schemas import AppError, error_response
 
 
 def _seed_default_business() -> None:
@@ -47,6 +49,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(AppError)
+def app_error_handler(_request: Request, exc: AppError):
+    """Serialize AppError using the standard API error shape."""
+    return error_response(
+        status_code=exc.status_code,
+        code=exc.code,
+        message=exc.message,
+        headers=exc.headers,
+    )
+
+
+app.include_router(documents.router, prefix="/api")
 
 
 @app.get("/api/health")
