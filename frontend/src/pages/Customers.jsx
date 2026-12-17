@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
-import { getCustomerDetail, getCustomers } from "../api/client.js";
+import {
+  getCustomerDetail,
+  getCustomers,
+  getCustomersCsvUrl,
+} from "../api/client.js";
 import CustomerFormModal from "../components/CustomerFormModal.jsx";
 import DeleteCustomerModal from "../components/DeleteCustomerModal.jsx";
 import EditPaymentModal from "../components/EditPaymentModal.jsx";
 import EditTransactionModal from "../components/EditTransactionModal.jsx";
 import PaymentModal from "../components/PaymentModal.jsx";
+import StatementModal from "../components/StatementModal.jsx";
 import UpiQrModal from "../components/UpiQrModal.jsx";
 import VoidModal from "../components/VoidModal.jsx";
 import WhatsappModal from "../components/WhatsappModal.jsx";
@@ -28,6 +33,7 @@ export default function Customers({ onOpenSettings }) {
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [deletingCustomer, setDeletingCustomer] = useState(null);
+  const [statementCustomer, setStatementCustomer] = useState(null);
 
   async function loadCustomers(query = search) {
     setLoading(true);
@@ -118,6 +124,13 @@ export default function Customers({ onOpenSettings }) {
               Search
             </button>
           </form>
+          <a
+            href={getCustomersCsvUrl()}
+            download="customers.csv"
+            className="flex min-h-[44px] shrink-0 items-center rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Export CSV
+          </a>
           <button
             type="button"
             onClick={() => setAddCustomerOpen(true)}
@@ -297,6 +310,13 @@ export default function Customers({ onOpenSettings }) {
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setStatementCustomer(selectedDetail)}
+                  className="min-h-[44px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Statement
+                </button>
                 <button
                   type="button"
                   onClick={() => setEditingCustomer(selectedDetail)}
@@ -601,6 +621,12 @@ export default function Customers({ onOpenSettings }) {
             setSelectedDetail(null);
             loadCustomers(search);
           }}
+        />
+      )}
+      {statementCustomer && (
+        <StatementModal
+          customer={statementCustomer}
+          onClose={() => setStatementCustomer(null)}
         />
       )}
     </div>

@@ -184,3 +184,15 @@ export function updateSettings(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export function getCustomerStatement(customerId) {
+  return request(`/customers/${customerId}/statement`);
+}
+
+export function getCustomersCsvUrl() {
+  return `${API_BASE}/exports/customers.csv`;
+}
+
+export function getCustomerStatementCsvUrl(customerId) {
+  return `${API_BASE}/exports/customers/${customerId}/statement.csv`;
+}

@@ -147,3 +147,110 @@ def test_permanent_customer_delete_with_corrects_links_and_preview(client):
     r_c2 = api.get(f"/api/customers/{cid2}")
     assert r_c2.status_code == 200
     assert r_c2.json()["outstanding_balance_paise"] == 50000
+
+
+def test_csv_exports_and_statement(client):
+    TestSessionLocal, api = client
+
+    # Customer with formula-like name for CSV injection protection + opening balance
+    c1 = api.post(
+        "/api/customers",
+        json={"name": "=SUM(A1)", "phone": "9876543210", "opening_balance_paise": 10000},
+    ).json()
+    cid1 = c1["id"]
+
+    # Archived customer (should be excluded from customers.csv)
+    c_arch = api.post("/api/customers", json={"name": "Archived Person"}).json()
+    with TestSessionLocal() as db:
+        db.add(
+            ConfirmedTransaction(
+                id=201,
+                extracted_transaction_id=None,
+                corrects_transaction_id=201,
+                document_id=1,
+                customer_id=cid1,
+                transaction_date="2026-12-16",
+                items_json='[{"description": "Sugar", "amount_paise": 58000}]',
+                confirmed_total_paise=58000,
+                audit_note="ok",
+                was_edited=0,
+                status="active",
+                created_at="2026-12-16T00:00:00Z",
+            )
+        )
+        db.add(
+            ConfirmedTransaction(
+                id=202,
+                extracted_transaction_id=None,
+                corrects_transaction_id=202,
+                document_id=1,
+                customer_id=cid1,
+                transaction_date="2026-12-16",
+                items_json='[{"description": "Voided Item", "amount_paise": 99900}]',
+                confirmed_total_paise=99900,
+                audit_note="voided",
+                was_edited=0,
+                status="voided",
+                void_reason="typo",
+                voided_at="2026-12-16T01:00:00Z",
+                created_at="2026-12-16T00:00:00Z",
+            )
+        )
+        db.add(
+            ConfirmedTransaction(
+                id=203,
+                extracted_transaction_id=None,
+                corrects_transaction_id=203,
+                document_id=1,
+                customer_id=c_arch["id"],
+                transaction_date="2026-12-16",
+                items_json='[{"description": "Tea", "amount_paise": 5000}]',
+                confirmed_total_paise=5000,
+                audit_note="ok",
+                was_edited=0,
+                status="active",
+                created_at="2026-12-16T00:00:00Z",
+            )
+        )
+        db.commit()
+
+    # Archive c_arch
+    assert api.delete(f"/api/customers/{c_arch['id']}?force=true").status_code == 200
+
+    # Record payment 20000 on cid1 -> running balance: 10000 -> 68000 -> 48000
+    assert (
+        api.post(
+            "/api/payments",
+            json={"customer_id": cid1, "amount_paise": 20000, "payment_method": "cash"},
+        ).status_code
+        == 200
+    )
+
+    # JSON statement
+    r_stmt = api.get(f"/api/customers/{cid1}/statement")
+    assert r_stmt.status_code == 200
+    stmt = r_stmt.json()
+    assert stmt["voided_count"] == 1
+    assert stmt["closing_balance_paise"] == 48000
+    assert [e["running_balance_paise"] for e in stmt["entries"]] == [10000, 68000, 48000]
+
+    # Statement CSV: BOM, CRLF, filename statement-<id>.csv, integer rupee formatting
+    r_scsv = api.get(f"/api/exports/customers/{cid1}/statement.csv")
+    assert r_scsv.status_code == 200
+    assert r_scsv.headers["content-disposition"] == f'attachment; filename="statement-{cid1}.csv"'
+    assert r_scsv.content.startswith(b"\xef\xbb\xbf")
+    text = r_scsv.content.decode("utf-8-sig")
+    assert "\r\n" in text
+    assert "680.00" in text
+    assert "480.00" in text
+    assert "Voided Item" not in text
+
+    # Customers CSV: BOM, injection prefix '=SUM(A1), archived customer excluded
+    r_ccsv = api.get("/api/exports/customers.csv")
+    assert r_ccsv.status_code == 200
+    assert r_ccsv.headers["content-disposition"] == 'attachment; filename="customers.csv"'
+    assert r_ccsv.content.startswith(b"\xef\xbb\xbf")
+    ctext = r_ccsv.content.decode("utf-8-sig")
+    assert "'=SUM(A1)" in ctext
+    assert "Archived Person" not in ctext
+    assert "480.00" in ctext

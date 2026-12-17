@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from config import ALLOWED_ORIGINS, SHOP_NAME, SHOP_UPI_ID
 from database import SessionLocal, get_db, init_db
 from models import Business
-from routes import actions, customers, documents, payments, settings, transactions
+from routes import actions, customers, documents, exports, payments, settings, transactions
 from schemas import AppError, error_response
 
 
@@ -79,6 +79,7 @@ app.include_router(payments.router, prefix="/api")
 app.include_router(actions.router, prefix="/api")
 app.include_router(transactions.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
+app.include_router(exports.router, prefix="/api")
 
 
 @app.get("/api/health")

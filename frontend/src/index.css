@@ -1,1 +1,23 @@
 @import "tailwindcss";
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .printable-statement,
+  .printable-statement * {
+    visibility: visible;
+  }
+  .printable-statement {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #ffffff;
+    padding: 16px;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
