@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -270,13 +270,9 @@ def update_customer(
     return _build_customer_detail(db, customer)
 
 
-@router.delete("/{customer_id}")
-def delete_customer(
-    customer_id: int,
-    force: bool = Query(default=False),
-    db: Session = Depends(get_db),
-):
-    """Delete a customer; require ?force=true if transaction or payment history exists."""
+@router.get("/{customer_id}/delete-preview")
+def get_customer_delete_preview(customer_id: int, db: Session = Depends(get_db)):
+    """Return counts of ledger rows and outstanding balance before deleting/archiving."""
     customer = db.execute(
         select(Customer).where(Customer.id == customer_id, Customer.business_id == 1)
     ).scalar_one_or_none()
@@ -286,6 +282,77 @@ def delete_customer(
             code="CUSTOMER_NOT_FOUND",
             message=f"Customer {customer_id} not found.",
         )
+
+    tx_count = db.execute(
+        select(func.count(ConfirmedTransaction.id)).where(
+            ConfirmedTransaction.customer_id == customer.id
+        )
+    ).scalar_one()
+    payment_count = db.execute(
+        select(func.count(Payment.id)).where(Payment.customer_id == customer.id)
+    ).scalar_one()
+
+    return {
+        "customer_id": customer.id,
+        "name": customer.name,
+        "transactions": int(tx_count),
+        "payments": int(payment_count),
+        "outstanding_paise": get_customer_balance_paise(db, customer.id),
+    }
+
+
+@router.delete("/{customer_id}")
+def delete_customer(
+    customer_id: int,
+    force: bool = Query(default=False),
+    permanent: bool = Query(default=False),
+    confirm: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Delete or archive a customer.
+
+    - Default: hard-delete if zero history; else 409 CUSTOMER_HAS_HISTORY.
+    - ?force=true: archive (set archived_at) while keeping ledger history.
+    - ?permanent=true&confirm=DELETE: hard-delete customer and their ledger rows in one DB tx.
+    """
+    customer = db.execute(
+        select(Customer).where(Customer.id == customer_id, Customer.business_id == 1)
+    ).scalar_one_or_none()
+    if customer is None:
+        raise AppError(
+            status_code=404,
+            code="CUSTOMER_NOT_FOUND",
+            message=f"Customer {customer_id} not found.",
+        )
+
+    if permanent:
+        if confirm != "DELETE":
+            raise AppError(
+                status_code=422,
+                code="CONFIRMATION_REQUIRED",
+                message="Permanent deletion requires ?confirm=DELETE (case-sensitive).",
+            )
+        try:
+            db.execute(text("PRAGMA defer_foreign_keys = ON"))
+            db.execute(
+                delete(Payment).where(Payment.customer_id == customer.id)
+            )
+            db.execute(
+                delete(ConfirmedTransaction).where(
+                    ConfirmedTransaction.customer_id == customer.id
+                )
+            )
+            db.delete(customer)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        return {
+            "deleted": True,
+            "archived": False,
+            "permanent": True,
+            "customer_id": customer_id,
+        }
 
     tx_count = db.execute(
         select(func.count(ConfirmedTransaction.id)).where(

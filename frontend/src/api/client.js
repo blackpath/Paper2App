@@ -124,8 +124,18 @@ export function updateCustomer(id, payload) {
   });
 }
 
-export function deleteCustomer(id, force = false) {
-  const qs = force ? "?force=true" : "";
+export function getCustomerDeletePreview(id) {
+  return request(`/customers/${id}/delete-preview`);
+}
+
+export function deleteCustomer(id, options = {}) {
+  const { force = false, permanent = false, confirm = "" } =
+    typeof options === "boolean" ? { force: options } : options;
+  const params = new URLSearchParams();
+  if (force) params.set("force", "true");
+  if (permanent) params.set("permanent", "true");
+  if (confirm) params.set("confirm", confirm);
+  const qs = params.toString() ? `?${params.toString()}` : "";
   return request(`/customers/${id}${qs}`, {
     method: "DELETE",
   });
