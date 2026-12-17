@@ -31,7 +31,7 @@ def _resolve_upload_dir(raw_dir: str) -> Path:
 
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-GEMINI_TIMEOUT_SECONDS: int = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "30"))
+GEMINI_TIMEOUT_SECONDS: int = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "60"))
 
 DATABASE_URL: str = _resolve_database_url(
     os.getenv("DATABASE_URL", "sqlite:///./database/paper2app.db")

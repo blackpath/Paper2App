@@ -1,3 +1,6 @@
+import logging
+import time
+
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -5,6 +8,8 @@ from pydantic import ValidationError
 
 from config import GEMINI_API_KEY, GEMINI_MODEL, GEMINI_TIMEOUT_SECONDS
 from schemas import AppError, ExtractedDocument
+
+logger = logging.getLogger("paper2app.gemini")
 
 _EXTRACTION_PROMPT = """You are transcribing a handwritten Indian kirana shop khata (credit register) page into structured JSON.
 
@@ -21,9 +26,10 @@ Rules:
 def _is_timeout_error(exc: Exception) -> bool:
     if isinstance(exc, TimeoutError):
         return True
+    if isinstance(exc, genai_errors.APIError) and getattr(exc, "code", None) == 504:
+        return True
     name = type(exc).__name__.lower()
-    msg = str(exc).lower()
-    return "timeout" in name or "timed out" in msg or "504" in msg
+    return "timeout" in name
 
 
 def _map_api_error(exc: Exception) -> AppError:
@@ -31,7 +37,7 @@ def _map_api_error(exc: Exception) -> AppError:
         return AppError(
             status_code=504,
             code="GEMINI_TIMEOUT",
-            message="Gemini Vision request timed out.",
+            message=f"Gemini Vision request timed out after {GEMINI_TIMEOUT_SECONDS}s.",
         )
 
     if isinstance(exc, genai_errors.APIError):
@@ -41,6 +47,24 @@ def _map_api_error(exc: Exception) -> AppError:
                 status_code=429,
                 code="GEMINI_RATE_LIMITED",
                 message="Gemini API rate limit reached. Please retry shortly.",
+            )
+        if status in (401, 403):
+            return AppError(
+                status_code=502,
+                code="GEMINI_UNAVAILABLE",
+                message="Gemini API authentication failed. Check GEMINI_API_KEY.",
+            )
+        if status == 404:
+            return AppError(
+                status_code=502,
+                code="GEMINI_UNAVAILABLE",
+                message=f"Configured Gemini model '{GEMINI_MODEL}' was not found.",
+            )
+        if status == 503:
+            return AppError(
+                status_code=502,
+                code="GEMINI_UNAVAILABLE",
+                message="Gemini Vision model is temporarily overloaded (503 UNAVAILABLE). Please retry or use the offline sample.",
             )
 
     return AppError(
@@ -76,25 +100,45 @@ def extract_khata_from_image(image_bytes: bytes, mime_type: str) -> ExtractedDoc
     ]
 
     last_validation_error: Exception | None = None
-    for _attempt in range(2):
+    for attempt in range(1, 3):
+        t0 = time.monotonic()
         try:
             response = client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=contents,
                 config=config,
             )
+            elapsed = round(time.monotonic() - t0, 2)
+            logger.info("Gemini call succeeded model=%s attempt=%s elapsed_s=%s", GEMINI_MODEL, attempt, elapsed)
         except Exception as exc:
+            elapsed = round(time.monotonic() - t0, 2)
+            logger.error(
+                "Gemini call failed model=%s attempt=%s elapsed_s=%s exc_type=%s code=%s error=%s",
+                GEMINI_MODEL,
+                attempt,
+                elapsed,
+                type(exc).__name__,
+                getattr(exc, "code", None),
+                str(exc)[:300],
+            )
             raise _map_api_error(exc) from exc
 
         raw_text = getattr(response, "text", None)
         if not raw_text:
             last_validation_error = ValueError("Empty response from Gemini.")
+            logger.warning("Gemini returned empty text model=%s attempt=%s", GEMINI_MODEL, attempt)
             continue
 
         try:
             return ExtractedDocument.model_validate_json(raw_text)
         except (ValidationError, ValueError) as exc:
             last_validation_error = exc
+            logger.warning(
+                "Gemini schema validation failed model=%s attempt=%s exc_type=%s",
+                GEMINI_MODEL,
+                attempt,
+                type(exc).__name__,
+            )
             continue
 
     raise AppError(
