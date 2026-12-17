@@ -139,3 +139,117 @@ def test_sample_confirm_double_confirm_and_payments(client):
     )
     assert r_overpay.status_code == 422
     assert r_overpay.json()["error"]["code"] == "PAYMENT_EXCEEDS_BALANCE"
+
+
+def test_verify_and_edit_resolves_warnings_and_rejects_empty_items(client):
+    r_sample = client.post("/api/documents/sample")
+    assert r_sample.status_code == 200
+    doc_id = r_sample.json()["document"]["id"]
+    rows = r_sample.json()["rows"]
+
+    priya_row = next(r for r in rows if r["customer_name_raw"] == "Priya Apt 302")
+    ramesh_row = next(r for r in rows if r["customer_name_raw"] == "Ramesh Kumar")
+
+    # 1. Stateless /verify: fix written total to 68000 -> MATH_MISMATCH clears; edit Ramesh item[1] -> UNCERTAIN_FIELD clears
+    r_verify = client.post(
+        f"/api/documents/{doc_id}/verify",
+        json={
+            "rows": [
+                {
+                    "extracted_transaction_id": priya_row["id"],
+                    "action": "approve",
+                    "edited_customer_name": "Priya Apt 302",
+                    "edited_date": "2026-12-17",
+                    "edited_written_total_text": "680",
+                    "edited_items": [
+                        {"description": "Rice 5kg", "amount_paise": 34000},
+                        {"description": "Toor Dal 1kg", "amount_paise": 16000},
+                        {"description": "Cooking Oil 1L", "amount_paise": 18000},
+                    ],
+                },
+                {
+                    "extracted_transaction_id": ramesh_row["id"],
+                    "action": "approve",
+                    "edited_customer_name": "Ramesh Kumar",
+                    "edited_date": "2026-12-17",
+                    "edited_written_total_text": "210",
+                    "edited_items": [
+                        {"description": "Sugar 2kg", "amount_paise": 12000},
+                        {"description": "Tea Powder", "amount_paise": 9000},
+                    ],
+                },
+            ]
+        },
+    )
+    assert r_verify.status_code == 200
+    v_rows = {r["extracted_transaction_id"]: r for r in r_verify.json()["rows"]}
+    assert v_rows[priya_row["id"]]["warnings"] == []
+    assert v_rows[ramesh_row["id"]]["warnings"] == []
+    assert v_rows[ramesh_row["id"]]["uncertain_fields"] == []
+
+    # 2. Empty items on approve -> 422 VALIDATION_ERROR
+    r_empty = client.post(
+        f"/api/documents/{doc_id}/confirm",
+        json={
+            "rows": [
+                {
+                    "extracted_transaction_id": priya_row["id"],
+                    "action": "approve",
+                    "create_customer": True,
+                    "edited_items": [],
+                },
+                {
+                    "extracted_transaction_id": ramesh_row["id"],
+                    "action": "reject",
+                },
+            ]
+        },
+    )
+    assert r_empty.status_code == 422
+    assert r_empty.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # 3. Confirm with edited uncertain item (Ramesh) without needing UNCERTAIN_FIELD ack, and delete 1 item on Priya
+    r_confirm = client.post(
+        f"/api/documents/{doc_id}/confirm",
+        json={
+            "rows": [
+                {
+                    "extracted_transaction_id": priya_row["id"],
+                    "action": "approve",
+                    "create_customer": True,
+                    "edited_written_total_text": "500",
+                    "edited_items": [
+                        {"description": "Rice 5kg", "amount_paise": 34000},
+                        {"description": "Toor Dal 1kg", "amount_paise": 16000},
+                    ],
+                    "acknowledged_warnings": [],
+                },
+                {
+                    "extracted_transaction_id": ramesh_row["id"],
+                    "action": "approve",
+                    "create_customer": True,
+                    "edited_written_total_text": "210",
+                    "edited_items": [
+                        {"description": "Sugar 2kg", "amount_paise": 12000},
+                        {"description": "Tea Powder", "amount_paise": 9000},
+                    ],
+                    "acknowledged_warnings": [],
+                },
+            ]
+        },
+    )
+    assert r_confirm.status_code == 200
+    assert r_confirm.json()["document"]["status"] == "confirmed"
+
+    # Confirm twice still returns 409
+    r_again = client.post(
+        f"/api/documents/{doc_id}/confirm",
+        json={
+            "rows": [
+                {"extracted_transaction_id": priya_row["id"], "action": "reject"},
+                {"extracted_transaction_id": ramesh_row["id"], "action": "reject"},
+            ]
+        },
+    )
+    assert r_again.status_code == 409
+    assert r_again.json()["error"]["code"] == "ALREADY_CONFIRMED"

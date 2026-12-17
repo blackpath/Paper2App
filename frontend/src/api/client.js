@@ -70,6 +70,14 @@ export function confirmDocument(id, payload) {
   });
 }
 
+export function verifyDocument(id, payload) {
+  return request(`/documents/${id}/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getCustomers(search = "") {
   const trimmed = search.trim();
   const qs = trimmed ? `?search=${encodeURIComponent(trimmed)}` : "";
@@ -98,4 +106,71 @@ export function getUpiQr(customerId, amountPaise = null) {
 
 export function getWhatsappReminder(customerId) {
   return request(`/customers/${customerId}/whatsapp-reminder`);
+}
+
+export function createCustomer(payload) {
+  return request("/customers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCustomer(id, payload) {
+  return request(`/customers/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCustomer(id, force = false) {
+  const qs = force ? "?force=true" : "";
+  return request(`/customers/${id}${qs}`, {
+    method: "DELETE",
+  });
+}
+
+export function editTransaction(id, payload) {
+  return request(`/transactions/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function voidTransaction(id, payload) {
+  return request(`/transactions/${id}/void`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function editPayment(id, payload) {
+  return request(`/payments/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function voidPayment(id, payload) {
+  return request(`/payments/${id}/void`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getSettings() {
+  return request("/settings");
+}
+
+export function updateSettings(payload) {
+  return request("/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }

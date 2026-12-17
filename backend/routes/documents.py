@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, UploadFile
@@ -9,7 +10,12 @@ from sqlalchemy.orm import Session
 from config import GEMINI_MODEL, PROJECT_ROOT
 from database import get_db
 from models import ConfirmedTransaction, Customer, Document, ExtractedTransaction
-from schemas import AppError, ConfirmDocumentRequest, ExtractedDocument
+from schemas import (
+    AppError,
+    ConfirmDocumentRequest,
+    ExtractedDocument,
+    VerifyDocumentRequest,
+)
 from services.gemini_service import extract_khata_from_image
 from services.matching_service import normalize_name, suggest_matches
 from services.upload_service import (
@@ -303,6 +309,237 @@ def get_document_image(document_id: int, db: Session = Depends(get_db)):
     return FileResponse(path=str(image_path), media_type=media_type)
 
 
+_ITEM_INDEX_RE = re.compile(r"items\[(\d+)\]")
+
+
+def _resolve_edited_items(staged: ExtractedTransaction, edited_items) -> list[dict]:
+    if edited_items is None:
+        return json.loads(staged.items_json)
+    resolved = []
+    for item in edited_items:
+        paise = (
+            item.amount_paise
+            if item.amount_paise is not None
+            else parse_amount_to_paise(item.amount_text)
+        )
+        resolved.append(
+            {
+                "description": item.description,
+                "amount_text": item.amount_text,
+                "amount_paise": paise,
+            }
+        )
+    return resolved
+
+
+def _resolve_written_total(
+    staged: ExtractedTransaction,
+    edited_written_total_paise: int | None,
+    edited_written_total_text: str | None,
+) -> tuple[int | None, str | None]:
+    if edited_written_total_paise is not None:
+        return edited_written_total_paise, None
+    if edited_written_total_text is not None:
+        trimmed = edited_written_total_text.strip()
+        return (None, None) if not trimmed else (None, trimmed)
+    return staged.written_total_paise, None
+
+
+def _remaining_uncertain_fields(
+    staged: ExtractedTransaction,
+    final_customer_name: str | None,
+    final_date_input: str | None,
+    final_items: list[dict],
+    final_written_paise: int | None,
+) -> list[str]:
+    """Return only uncertain_fields that have NOT been edited or deleted."""
+    raw_uncertain = json.loads(staged.uncertain_fields_json) if staged.uncertain_fields_json else []
+    if not raw_uncertain:
+        return []
+
+    original_items = json.loads(staged.items_json) if staged.items_json else []
+    orig_name = (staged.customer_name_raw or "").strip()
+    orig_date = (staged.entry_date or staged.entry_date_raw or "").strip()
+
+    remaining: list[str] = []
+    for path in raw_uncertain:
+        if "customer_name" in path:
+            if (final_customer_name or "").strip() == orig_name:
+                remaining.append(path)
+            continue
+
+        if "entry_date" in path:
+            if (final_date_input or "").strip() == orig_date:
+                remaining.append(path)
+            continue
+
+        if "written_total" in path:
+            if final_written_paise == staged.written_total_paise:
+                remaining.append(path)
+            continue
+
+        match = _ITEM_INDEX_RE.search(path)
+        if match:
+            idx = int(match.group(1))
+            if idx >= len(final_items) or idx >= len(original_items):
+                continue
+            orig_item = original_items[idx]
+            curr_item = final_items[idx]
+            if (
+                (curr_item.get("description") or "").strip()
+                == (orig_item.get("description") or "").strip()
+                and curr_item.get("amount_paise") == orig_item.get("amount_paise")
+            ):
+                remaining.append(path)
+            continue
+
+        remaining.append(path)
+
+    return remaining
+
+
+@router.post("/{document_id}/verify")
+def verify_document_draft(
+    document_id: int,
+    payload: VerifyDocumentRequest,
+    db: Session = Depends(get_db),
+):
+    """Statelessly re-run verification on edited review rows without writing to the DB."""
+    doc = db.get(Document, document_id)
+    if doc is None:
+        raise AppError(
+            status_code=404,
+            code="DOCUMENT_NOT_FOUND",
+            message=f"Document {document_id} not found.",
+        )
+
+    staged_map = {
+        row.id: row
+        for row in db.execute(
+            select(ExtractedTransaction).where(
+                ExtractedTransaction.document_id == doc.id
+            )
+        )
+        .scalars()
+        .all()
+    }
+    active_txs = db.execute(
+        select(ConfirmedTransaction).where(ConfirmedTransaction.status == "active")
+    ).scalars().all()
+
+    sibling_rows: list[dict] = []
+    prepared: list[dict] = []
+    for row_in in payload.rows:
+        staged = staged_map.get(row_in.extracted_transaction_id)
+        if staged is None:
+            continue
+        if row_in.action == "reject":
+            prepared.append({"row_in": row_in, "staged": staged, "rejected": True})
+            continue
+
+        final_name = (
+            row_in.edited_customer_name
+            if row_in.edited_customer_name is not None
+            else staged.customer_name_raw
+        )
+        final_date = (
+            row_in.edited_date
+            if row_in.edited_date is not None
+            else (staged.entry_date or staged.entry_date_raw)
+        )
+        final_items = _resolve_edited_items(staged, row_in.edited_items)
+        written_paise, written_text = _resolve_written_total(
+            staged, row_in.edited_written_total_paise, row_in.edited_written_total_text
+        )
+        resolved_written_paise = (
+            written_paise
+            if written_paise is not None
+            else (parse_amount_to_paise(written_text) if written_text else None)
+        )
+        remaining_uncertain = _remaining_uncertain_fields(
+            staged, final_name, final_date, final_items, resolved_written_paise
+        )
+        valid_sum = sum(
+            it["amount_paise"]
+            for it in final_items
+            if isinstance(it.get("amount_paise"), int) and it["amount_paise"] > 0
+        )
+        sibling_rows.append(
+            {
+                "row_index": staged.row_index,
+                "customer_name": final_name,
+                "customer_id": row_in.customer_id,
+                "entry_date": parse_date(final_date),
+                "verified_total_paise": valid_sum,
+            }
+        )
+        prepared.append(
+            {
+                "row_in": row_in,
+                "staged": staged,
+                "rejected": False,
+                "final_name": final_name,
+                "final_date": final_date,
+                "final_items": final_items,
+                "written_paise": written_paise,
+                "written_text": written_text,
+                "remaining_uncertain": remaining_uncertain,
+            }
+        )
+
+    results: list[dict] = []
+    for entry in prepared:
+        staged = entry["staged"]
+        row_in = entry["row_in"]
+        if entry["rejected"]:
+            results.append(
+                {
+                    "extracted_transaction_id": staged.id,
+                    "verified_total_paise": 0,
+                    "written_total_paise": staged.written_total_paise,
+                    "entry_date": staged.entry_date,
+                    "warnings": [],
+                    "uncertain_fields": [],
+                }
+            )
+            continue
+
+        hist_amounts: list[int] = []
+        if row_in.customer_id is not None:
+            for tx in active_txs:
+                if tx.customer_id == row_in.customer_id:
+                    for tx_item in json.loads(tx.items_json):
+                        amt = tx_item.get("amount_paise")
+                        if isinstance(amt, int) and amt > 0:
+                            hist_amounts.append(amt)
+
+        verification = verify_row(
+            customer_name=entry["final_name"],
+            entry_date=entry["final_date"],
+            items=entry["final_items"],
+            written_total_paise=entry["written_paise"],
+            written_total_text=entry["written_text"],
+            uncertain_fields=entry["remaining_uncertain"],
+            customer_id=row_in.customer_id,
+            existing_confirmed_txs=active_txs,
+            sibling_rows=sibling_rows,
+            row_index=staged.row_index,
+            historical_item_amounts_paise=hist_amounts,
+        )
+        results.append(
+            {
+                "extracted_transaction_id": staged.id,
+                "verified_total_paise": verification["verified_total_paise"],
+                "written_total_paise": verification["written_total_paise"],
+                "entry_date": verification["entry_date"],
+                "warnings": verification["warnings"],
+                "uncertain_fields": entry["remaining_uncertain"],
+            }
+        )
+
+    return {"rows": results}
+
+
 @router.post("/{document_id}/confirm")
 def confirm_document(
     document_id: int,
@@ -394,22 +631,28 @@ def confirm_document(
             )
 
             if row_action.edited_items is not None:
-                final_items_raw = []
-                for item in row_action.edited_items:
-                    paise = (
-                        item.amount_paise
-                        if item.amount_paise is not None
-                        else parse_amount_to_paise(item.amount_text)
+                if len(row_action.edited_items) == 0:
+                    raise AppError(
+                        status_code=422,
+                        code="VALIDATION_ERROR",
+                        message=f"Row {staged.id} must have at least one item to be approved.",
                     )
-                    final_items_raw.append(
-                        {
-                            "description": item.description,
-                            "amount_text": item.amount_text,
-                            "amount_paise": paise,
-                        }
-                    )
+                final_items_raw = _resolve_edited_items(staged, row_action.edited_items)
             else:
                 final_items_raw = json.loads(staged.items_json)
+
+            if not final_items_raw:
+                raise AppError(
+                    status_code=422,
+                    code="VALIDATION_ERROR",
+                    message=f"Row {staged.id} must have at least one item to be approved.",
+                )
+
+            written_paise_arg, written_text_arg = _resolve_written_total(
+                staged,
+                row_action.edited_written_total_paise,
+                row_action.edited_written_total_text,
+            )
 
             # Resolve or create customer explicitly (never auto-merge).
             if row_action.customer_id is not None:
@@ -476,11 +719,26 @@ def confirm_document(
                         if isinstance(amt, int) and amt > 0:
                             hist_amounts.append(amt)
 
+            resolved_written_paise = (
+                written_paise_arg
+                if written_paise_arg is not None
+                else (parse_amount_to_paise(written_text_arg) if written_text_arg else None)
+            )
+            remaining_uncertain = _remaining_uncertain_fields(
+                staged,
+                final_customer_name,
+                final_date_input,
+                final_items_raw,
+                resolved_written_paise,
+            )
+
             verification = verify_row(
                 customer_name=customer.name,
                 entry_date=final_date_input,
                 items=final_items_raw,
-                written_total_paise=staged.written_total_paise,
+                written_total_paise=written_paise_arg,
+                written_total_text=written_text_arg,
+                uncertain_fields=remaining_uncertain,
                 customer_id=customer.id,
                 existing_confirmed_txs=active_txs,
                 historical_item_amounts_paise=hist_amounts,
@@ -520,19 +778,30 @@ def confirm_document(
                 )
 
             original_items = json.loads(staged.items_json)
-            was_edited = int(
-                (row_action.edited_customer_name is not None and row_action.edited_customer_name != staged.customer_name_raw)
-                or (row_action.edited_date is not None and confirmed_date != staged.entry_date)
-                or (row_action.edited_items is not None and final_items_raw != original_items)
-            )
+            changed_fields: list[str] = []
+            if (
+                row_action.edited_customer_name is not None
+                and row_action.edited_customer_name.strip() != (staged.customer_name_raw or "").strip()
+            ):
+                changed_fields.append("customer_name")
+            if row_action.edited_date is not None and confirmed_date != staged.entry_date:
+                changed_fields.append("date")
+            if (
+                verification["written_total_paise"] != staged.written_total_paise
+            ):
+                changed_fields.append("written_total")
+            if row_action.edited_items is not None and final_items_raw != original_items:
+                changed_fields.append("items")
+
+            was_edited = int(bool(changed_fields))
 
             audit_parts = [f"confirmed_total_paise={confirmed_total_paise}"]
-            if staged.written_total_paise is not None:
-                audit_parts.append(f"written_total_paise={staged.written_total_paise}")
+            if verification["written_total_paise"] is not None:
+                audit_parts.append(f"written_total_paise={verification['written_total_paise']}")
             if row_action.acknowledged_warnings:
                 audit_parts.append(f"acknowledged={','.join(row_action.acknowledged_warnings)}")
-            if was_edited:
-                audit_parts.append("edited=true")
+            if changed_fields:
+                audit_parts.append(f"edited_fields={','.join(changed_fields)}")
             if row_action.audit_note:
                 audit_parts.append(row_action.audit_note.strip())
             audit_note = "; ".join(audit_parts)
@@ -552,6 +821,7 @@ def confirm_document(
             staged.status = "confirmed"
             staged.entry_date = confirmed_date
             staged.items_json = json.dumps(final_items_raw)
+            staged.written_total_paise = verification["written_total_paise"]
             staged.verified_total_paise = confirmed_total_paise
 
             confirmed_tx = ConfirmedTransaction(
@@ -560,7 +830,7 @@ def confirm_document(
                 customer_id=customer.id,
                 transaction_date=confirmed_date,
                 items_json=json.dumps(confirmed_items),
-                written_total_paise=staged.written_total_paise,
+                written_total_paise=verification["written_total_paise"],
                 confirmed_total_paise=confirmed_total_paise,
                 audit_note=audit_note,
                 was_edited=was_edited,

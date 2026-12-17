@@ -79,6 +79,8 @@ class ConfirmRowAction(BaseModel):
     action: Literal["approve", "reject"]
     edited_customer_name: Optional[str] = None
     edited_date: Optional[str] = None
+    edited_written_total_paise: Optional[int] = None
+    edited_written_total_text: Optional[str] = None
     edited_items: Optional[list[ConfirmItemInput]] = None
     customer_id: Optional[int] = None
     create_customer: bool = False
@@ -86,6 +88,25 @@ class ConfirmRowAction(BaseModel):
     opening_balance_paise: int = Field(default=0, ge=0)
     acknowledged_warnings: list[str] = Field(default_factory=list)
     audit_note: Optional[str] = None
+
+
+class VerifyRowInput(BaseModel):
+    """Per-row edited state submitted to stateless POST /api/documents/{id}/verify."""
+
+    extracted_transaction_id: int
+    action: Literal["approve", "reject"] = "approve"
+    edited_customer_name: Optional[str] = None
+    edited_date: Optional[str] = None
+    edited_written_total_paise: Optional[int] = None
+    edited_written_total_text: Optional[str] = None
+    edited_items: Optional[list[ConfirmItemInput]] = None
+    customer_id: Optional[int] = None
+
+
+class VerifyDocumentRequest(BaseModel):
+    """Request body for stateless POST /api/documents/{id}/verify."""
+
+    rows: list[VerifyRowInput] = Field(default_factory=list)
 
 
 class ConfirmDocumentRequest(BaseModel):
@@ -114,6 +135,7 @@ class CustomerSummary(BaseModel):
     phone: Optional[str] = None
     opening_balance_paise: int
     outstanding_balance_paise: int
+    notes: Optional[str] = None
     created_at: str
 
 
@@ -158,3 +180,68 @@ class CustomerDetail(CustomerSummary):
 
     confirmed_transactions: list[ConfirmedTransactionOut]
     payments: list[PaymentOut]
+
+
+class CreateCustomerRequest(BaseModel):
+    """Request body for POST /api/customers."""
+
+    name: str = Field(min_length=1)
+    phone: Optional[str] = None
+    opening_balance_paise: int = Field(default=0, ge=0)
+    notes: Optional[str] = None
+
+
+class UpdateCustomerRequest(BaseModel):
+    """Request body for PATCH /api/customers/{customer_id}."""
+
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    opening_balance_paise: Optional[int] = Field(default=None, ge=0)
+    notes: Optional[str] = None
+
+
+class EditTransactionItemInput(BaseModel):
+    """Item input for editing an active confirmed transaction."""
+
+    description: Optional[str] = None
+    amount_paise: Optional[int] = None
+    amount_text: Optional[str] = None
+
+
+class EditTransactionRequest(BaseModel):
+    """Request body for PUT /api/transactions/{transaction_id}."""
+
+    items: list[EditTransactionItemInput] = Field(min_length=1)
+    transaction_date: str
+    audit_note: Optional[str] = None
+    reason: str = Field(min_length=1)
+
+
+class VoidRequest(BaseModel):
+    """Request body for voiding a confirmed transaction or payment."""
+
+    reason: str = Field(min_length=1)
+
+
+class EditPaymentRequest(BaseModel):
+    """Request body for PUT /api/payments/{payment_id}."""
+
+    amount_paise: int = Field(gt=0)
+    payment_method: Literal["cash", "upi", "other"]
+    paid_at: Optional[str] = None
+    note: Optional[str] = None
+    reason: str = Field(min_length=1)
+
+
+class SettingsOut(BaseModel):
+    """Shop settings response."""
+
+    shop_name: str
+    upi_id: Optional[str] = None
+
+
+class UpdateSettingsRequest(BaseModel):
+    """Request body for PUT /api/settings."""
+
+    shop_name: str = Field(min_length=1)
+    upi_id: Optional[str] = None
