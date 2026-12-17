@@ -1,4 +1,7 @@
 import { useState } from "react";
+import ActionCentre from "./pages/ActionCentre.jsx";
+import Customers from "./pages/Customers.jsx";
+import Dashboard from "./pages/Dashboard.jsx";
 import UploadReview from "./pages/UploadReview.jsx";
 
 const TABS = [
@@ -7,18 +10,6 @@ const TABS = [
   { id: "action", label: "Action Centre" },
   { id: "dashboard", label: "Dashboard" },
 ];
-
-function PlaceholderTab({ title, description }) {
-  return (
-    <div className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-      <h2 className="text-lg font-semibold text-slate-800">{title}</h2>
-      <p className="mt-2 text-sm text-slate-500">{description}</p>
-      <span className="mt-4 inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-        Coming in Phase 7
-      </span>
-    </div>
-  );
-}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("scan");
@@ -65,23 +56,10 @@ export default function App() {
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {activeTab === "scan" && <UploadReview />}
-        {activeTab === "customers" && (
-          <PlaceholderTab
-            title="Customers"
-            description="Searchable customer ledger, running balances, and transaction history."
-          />
-        )}
-        {activeTab === "action" && (
-          <PlaceholderTab
-            title="Action Centre"
-            description="Outstanding dues, convenience UPI QR codes, and WhatsApp click-to-chat reminders."
-          />
-        )}
+        {activeTab === "customers" && <Customers />}
+        {activeTab === "action" && <ActionCentre />}
         {activeTab === "dashboard" && (
-          <PlaceholderTab
-            title="Dashboard"
-            description="Total receivable, customers with dues, and documents awaiting review."
-          />
+          <Dashboard onNavigate={(tabId) => setActiveTab(tabId)} />
         )}
       </main>
     </div>

@@ -75,3 +75,27 @@ export function getCustomers(search = "") {
   const qs = trimmed ? `?search=${encodeURIComponent(trimmed)}` : "";
   return request(`/customers${qs}`);
 }
+
+export function getCustomerDetail(id) {
+  return request(`/customers/${id}`);
+}
+
+export function createPayment(payload) {
+  return request("/payments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getUpiQr(customerId, amountPaise = null) {
+  const qs =
+    amountPaise !== null && amountPaise !== undefined
+      ? `?amount_paise=${encodeURIComponent(amountPaise)}`
+      : "";
+  return request(`/customers/${customerId}/upi-qr${qs}`);
+}
+
+export function getWhatsappReminder(customerId) {
+  return request(`/customers/${customerId}/whatsapp-reminder`);
+}
