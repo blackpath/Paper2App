@@ -537,6 +537,7 @@ export default function Customers({ onOpenSettings }) {
           customer={whatsappCustomer}
           onClose={() => setWhatsappCustomer(null)}
           onPhoneUpdated={refreshAll}
+          onOpenSettings={onOpenSettings}
         />
       )}
       {editingTx && (

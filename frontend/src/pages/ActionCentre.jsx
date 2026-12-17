@@ -158,6 +158,7 @@ export default function ActionCentre({ onOpenSettings }) {
           customer={whatsappCustomer}
           onClose={() => setWhatsappCustomer(null)}
           onPhoneUpdated={loadDues}
+          onOpenSettings={onOpenSettings}
         />
       )}
     </div>
