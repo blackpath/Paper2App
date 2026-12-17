@@ -52,6 +52,8 @@ class Customer(Base):
     opening_balance_paise: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0
     )
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    archived_at: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(Text, nullable=False)
 
 
@@ -247,4 +249,9 @@ class Payment(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
     void_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     voided_at: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    corrects_payment_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("payments.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     created_at: Mapped[str] = mapped_column(Text, nullable=False)

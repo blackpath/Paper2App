@@ -7,6 +7,7 @@ __pycache__/
 node_modules/
 dist/
 database/*.db
+database/*.db.bak-*
 database/*.sqlite3
 uploads/*
 !uploads/.gitkeep
