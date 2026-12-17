@@ -48,7 +48,10 @@ def _stage_extracted_document(
 ) -> None:
     """Validate, verify, match, and persist ExtractedTransaction staging rows."""
     customers = db.execute(
-        select(Customer).where(Customer.business_id == doc.business_id)
+        select(Customer).where(
+            Customer.business_id == doc.business_id,
+            Customer.archived_at.is_(None),
+        )
     ).scalars().all()
 
     active_txs = db.execute(
@@ -143,7 +146,10 @@ def _stage_extracted_document(
 
 def _serialize_document(db: Session, doc: Document) -> dict:
     customers = db.execute(
-        select(Customer).where(Customer.business_id == doc.business_id)
+        select(Customer).where(
+            Customer.business_id == doc.business_id,
+            Customer.archived_at.is_(None),
+        )
     ).scalars().all()
 
     staged_rows = db.execute(

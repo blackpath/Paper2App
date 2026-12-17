@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCustomerDetail, getCustomers } from "../api/client.js";
+import CustomerFormModal from "../components/CustomerFormModal.jsx";
+import DeleteCustomerModal from "../components/DeleteCustomerModal.jsx";
 import EditPaymentModal from "../components/EditPaymentModal.jsx";
 import EditTransactionModal from "../components/EditTransactionModal.jsx";
 import PaymentModal from "../components/PaymentModal.jsx";
@@ -23,6 +25,9 @@ export default function Customers({ onOpenSettings }) {
   const [editingTx, setEditingTx] = useState(null);
   const [editingPayment, setEditingPayment] = useState(null);
   const [voidTarget, setVoidTarget] = useState(null);
+  const [addCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
+  const [deletingCustomer, setDeletingCustomer] = useState(null);
 
   async function loadCustomers(query = search) {
     setLoading(true);
@@ -97,21 +102,30 @@ export default function Customers({ onOpenSettings }) {
           </p>
         </div>
 
-        <form onSubmit={handleSearchSubmit} className="flex gap-2">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search customer name..."
-            className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none sm:w-60"
-          />
+        <div className="flex flex-wrap gap-2">
+          <form onSubmit={handleSearchSubmit} className="flex flex-1 gap-2">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search customer name..."
+              className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none sm:w-56"
+            />
+            <button
+              type="submit"
+              className="min-h-[44px] shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Search
+            </button>
+          </form>
           <button
-            type="submit"
-            className="min-h-[44px] shrink-0 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            type="button"
+            onClick={() => setAddCustomerOpen(true)}
+            className="min-h-[44px] shrink-0 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700"
           >
-            Search
+            + Add Customer
           </button>
-        </form>
+        </div>
       </div>
 
       {error && (
@@ -257,31 +271,47 @@ export default function Customers({ onOpenSettings }) {
                 </div>
               </div>
 
-              {selectedDetail.outstanding_balance_paise > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentCustomer(selectedDetail)}
-                    className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    Record Payment
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQrCustomer(selectedDetail)}
-                    className="min-h-[44px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Show UPI QR
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWhatsappCustomer(selectedDetail)}
-                    className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-                  >
-                    WhatsApp Reminder
-                  </button>
-                </div>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {selectedDetail.outstanding_balance_paise > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentCustomer(selectedDetail)}
+                      className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      Record Payment
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrCustomer(selectedDetail)}
+                      className="min-h-[44px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Show UPI QR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWhatsappCustomer(selectedDetail)}
+                      className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                    >
+                      WhatsApp Reminder
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEditingCustomer(selectedDetail)}
+                  className="min-h-[44px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Edit Customer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeletingCustomer(selectedDetail)}
+                  className="min-h-[44px] rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                >
+                  Delete / Archive
+                </button>
+              </div>
 
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -538,6 +568,37 @@ export default function Customers({ onOpenSettings }) {
           onVoided={() => {
             setVoidTarget(null);
             refreshAll();
+          }}
+        />
+      )}
+      {addCustomerOpen && (
+        <CustomerFormModal
+          onClose={() => setAddCustomerOpen(false)}
+          onSaved={(created) => {
+            setAddCustomerOpen(false);
+            loadCustomers(search);
+            if (created?.id) loadDetail(created.id);
+          }}
+        />
+      )}
+      {editingCustomer && (
+        <CustomerFormModal
+          customer={editingCustomer}
+          onClose={() => setEditingCustomer(null)}
+          onSaved={() => {
+            setEditingCustomer(null);
+            refreshAll();
+          }}
+        />
+      )}
+      {deletingCustomer && (
+        <DeleteCustomerModal
+          customer={deletingCustomer}
+          onClose={() => setDeletingCustomer(null)}
+          onDeleted={() => {
+            setDeletingCustomer(null);
+            setSelectedDetail(null);
+            loadCustomers(search);
           }}
         />
       )}

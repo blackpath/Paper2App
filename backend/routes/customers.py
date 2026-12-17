@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -96,9 +96,13 @@ def list_customers(
     q: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    """List customers for business_id=1 with computed outstanding balances."""
+    """List non-archived customers for business_id=1 with computed outstanding balances."""
     query_term = search if search is not None else q
-    stmt = select(Customer).where(Customer.business_id == 1).order_by(Customer.name.asc())
+    stmt = (
+        select(Customer)
+        .where(Customer.business_id == 1, Customer.archived_at.is_(None))
+        .order_by(Customer.name.asc())
+    )
     customers = db.execute(stmt).scalars().all()
 
     if query_term and query_term.strip():
@@ -237,7 +241,25 @@ def update_customer(
         else:
             customer.phone = validate_indian_phone(payload.phone)
 
-    if payload.opening_balance_paise is not None:
+    if payload.opening_balance_paise is not None and payload.opening_balance_paise != customer.opening_balance_paise:
+        active_tx_count = db.execute(
+            select(func.count(ConfirmedTransaction.id)).where(
+                ConfirmedTransaction.customer_id == customer.id,
+                ConfirmedTransaction.status == "active",
+            )
+        ).scalar_one()
+        active_pay_count = db.execute(
+            select(func.count(Payment.id)).where(
+                Payment.customer_id == customer.id,
+                Payment.status == "active",
+            )
+        ).scalar_one()
+        if active_tx_count > 0 or active_pay_count > 0:
+            raise AppError(
+                status_code=409,
+                code="OPENING_BALANCE_LOCKED",
+                message="Opening balance cannot be changed once active transactions or payments exist. Use void-and-replace instead.",
+            )
         customer.opening_balance_paise = payload.opening_balance_paise
 
     if payload.notes is not None:
@@ -280,24 +302,19 @@ def delete_customer(
             code="CUSTOMER_HAS_HISTORY",
             message=(
                 f"Customer '{customer.name}' has {tx_count} transaction(s) and "
-                f"{payment_count} payment(s). Confirm force deletion to remove all history."
+                f"{payment_count} payment(s). Archive instead to keep ledger history?"
             ),
         )
 
-    try:
-        if tx_count > 0:
-            db.execute(text("PRAGMA defer_foreign_keys = ON"))
-            db.execute(
-                delete(ConfirmedTransaction).where(
-                    ConfirmedTransaction.customer_id == customer.id
-                )
-            )
-        if payment_count > 0:
-            db.execute(delete(Payment).where(Payment.customer_id == customer.id))
-        db.delete(customer)
+    if tx_count > 0 or payment_count > 0:
+        customer.archived_at = datetime.now(timezone.utc).isoformat()
         db.commit()
-    except Exception:
-        db.rollback()
-        raise
+        return {
+            "deleted": False,
+            "archived": True,
+            "customer_id": customer_id,
+        }
 
-    return {"deleted": True, "customer_id": customer_id}
+    db.delete(customer)
+    db.commit()
+    return {"deleted": True, "archived": False, "customer_id": customer_id}

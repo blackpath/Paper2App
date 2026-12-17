@@ -143,8 +143,30 @@ def test_customer_crud_and_force_delete(client):
     assert r_del_blocked.status_code == 409
     assert r_del_blocked.json()["error"]["code"] == "CUSTOMER_HAS_HISTORY"
 
+    # Opening balance locked while active transactions exist -> 409 OPENING_BALANCE_LOCKED
+    r_locked = api.patch(
+        f"/api/customers/{cid2}",
+        json={"opening_balance_paise": 10000},
+    )
+    assert r_locked.status_code == 409
+    assert r_locked.json()["error"]["code"] == "OPENING_BALANCE_LOCKED"
+
+    # ?force=true archives instead of deleting ledger rows
     r_del_force = api.delete(f"/api/customers/{cid2}?force=true")
     assert r_del_force.status_code == 200
+    assert r_del_force.json()["archived"] is True
+
+    # Archived customer is hidden from list/search, but history remains in DB
+    r_list = api.get("/api/customers")
+    assert r_list.status_code == 200
+    assert all(c["id"] != cid2 for c in r_list.json())
+
+    with TestSessionLocal() as db:
+        archived_cust = db.get(Customer, cid2)
+        assert archived_cust is not None
+        assert archived_cust.archived_at is not None
+        tx_kept = db.get(ConfirmedTransaction, 10)
+        assert tx_kept is not None
 
 
 def test_edit_and_void_transactions_and_payments(client):
