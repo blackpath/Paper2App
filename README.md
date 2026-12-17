@@ -526,6 +526,11 @@ All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "m
 | POST | `/transactions/{id}/void` | Void a confirmed transaction (mandatory `reason`). |
 | GET | `/customers/{id}/upi-qr` | UPI URI and Base64 PNG QR (optional `amount_paise`). |
 | GET | `/customers/{id}/whatsapp-reminder` | `wa.me` link and the pre-filled message. |
+| GET | `/customers/{id}/delete-preview` | Counts of transactions, payments, and outstanding balance before deleting/archiving. |
+| GET | `/customers/{id}/statement` | Chronological JSON statement with server-computed running balance and voided count. |
+| GET | `/exports/customers.csv` | UTF-8 BOM CSV export of non-archived customers (with integer paise and rupee columns). |
+| GET | `/exports/customers/{id}/statement.csv` | UTF-8 BOM CSV export of a customer's chronological statement. |
+| GET | `/dashboard` | Receivable breakdown (total credit, collected, pending, advance credit, basis points) and top balances. |
 | GET | `/settings` | Get shop name and UPI ID from `businesses` `id=1` (with `.env` fallback). |
 | PUT | `/settings` | Update shop name (1–60 chars) and UPI ID (`name@handle`). |
 
@@ -646,6 +651,38 @@ SHOP_UPI_ID=yourshop@upi
 ```
 
 Never commit a real API key.
+
+## Deployment (Render + Vercel)
+
+> **Security notice:** The MVP has no user authentication. Any public deployment should only hold sample or demo data.
+
+### Deploy order
+1. **Deploy the backend on Render** (using [render.yaml](render.yaml)):
+   - Build command: `pip install -r backend/requirements.txt`
+   - Start command: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
+   - Health check path: `/api/health`
+2. **Deploy the frontend on Vercel** (Root Directory: `frontend`, using [frontend/vercel.json](frontend/vercel.json)):
+   - Set `VITE_API_BASE_URL` to your Render URL plus `/api` (e.g. `https://paper2app-api.onrender.com/api`).
+3. **Update CORS on Render**:
+   - Set `ALLOWED_ORIGINS` on Render to your exact Vercel URL (e.g. `https://paper2app.vercel.app`, no trailing slash) and redeploy the backend.
+
+### Environment variables
+
+| Platform | Variable | Notes |
+|----------|----------|-------|
+| Render | `GEMINI_API_KEY` | Google AI Studio API key (`sync: false`) |
+| Render | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+| Render | `GEMINI_TIMEOUT_SECONDS` | `60` |
+| Render | `MAX_UPLOAD_SIZE_MB` | `10` |
+| Render | `SHOP_NAME` | Initial shop name seeded on first startup |
+| Render | `SHOP_UPI_ID` | Initial UPI ID (`name@handle`) seeded on first startup |
+| Render | `ALLOWED_ORIGINS` | Comma-separated frontend URLs (e.g. Vercel URL) |
+| Render | `APP_ACCESS_CODE` | Optional shared-secret gate for `/api/*` (except `/api/health`) |
+| Vercel | `VITE_API_BASE_URL` | Required in production (e.g. `https://paper2app-api.onrender.com/api`) |
+
+### Free-tier caveats
+- **Ephemeral storage:** On Render's free tier, the filesystem resets on restart/redeploy (uploaded images and SQLite data reset; the offline sample always works). On paid plans, mount a persistent disk and set `DATABASE_URL` and `UPLOAD_DIR` to the mount path.
+- **Cold-start sleep:** Free Render instances sleep after inactivity; the first request after sleep may take ~30–60 seconds.
 
 ## 19. Testing and Build Order
 

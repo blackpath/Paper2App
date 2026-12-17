@@ -40,9 +40,9 @@ UPLOAD_DIR: Path = _resolve_upload_dir(os.getenv("UPLOAD_DIR", "./uploads"))
 MAX_UPLOAD_SIZE_MB: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10"))
 
 ALLOWED_ORIGINS: list[str] = [
-    origin.strip()
+    origin.strip().rstrip("/")
     for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",")
-    if origin.strip()
+    if origin.strip().rstrip("/")
 ]
 
 SHOP_NAME: str = os.getenv("SHOP_NAME", "Your Shop Name")

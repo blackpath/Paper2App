@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: paper2app-api
+    runtime: python
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.5
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_TIMEOUT_SECONDS
+        value: 60
+      - key: MAX_UPLOAD_SIZE_MB
+        value: 10
+      - key: SHOP_NAME
+        sync: false
+      - key: SHOP_UPI_ID
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+    # Optional persistent disk for paid Render plans:
+    # disk:
+    #   name: paper2app-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # And set env vars:
+    #   DATABASE_URL=sqlite:////var/data/paper2app.db
+    #   UPLOAD_DIR=/var/data/uploads

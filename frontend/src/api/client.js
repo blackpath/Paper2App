@@ -1,5 +1,8 @@
+const RAW_ENV_API_BASE = (import.meta.env.VITE_API_BASE_URL || "").trim();
+export const IS_CONFIG_MISSING = !import.meta.env.DEV && !RAW_ENV_API_BASE;
 const API_BASE = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api"
+  RAW_ENV_API_BASE ||
+  (import.meta.env.DEV ? "http://localhost:8000/api" : "")
 ).replace(/\/+$/, "");
 
 export class ApiError extends Error {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IS_CONFIG_MISSING } from "./api/client.js";
 import SettingsModal from "./components/SettingsModal.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import ActionCentre from "./pages/ActionCentre.jsx";
@@ -16,6 +17,23 @@ const TABS = [
 export default function App() {
   const [activeTab, setActiveTab] = useState("scan");
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  if (IS_CONFIG_MISSING) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-slate-900">
+        <div className="max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-bold text-red-900">
+            Frontend Configuration Required
+          </h1>
+          <p className="mt-2 text-sm text-slate-700">
+            <code>VITE_API_BASE_URL</code> is not set for this production
+            build. Set it in Vercel Project Settings (e.g.{" "}
+            <code>https://your-backend.onrender.com/api</code>) and redeploy.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <ToastProvider>
