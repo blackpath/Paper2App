@@ -1,42 +1,14 @@
 # Paper2App
 
-**Keep writing in your notebook. Paper2App turns a photo of the page into verified, connected digital records.**
+### Your business runs on paper. We make it intelligent.
 
-Built in 24 hours for **HackNorth: Polar Edition**. AI reads the handwriting, deterministic code audits every paise, and a human confirms before anything touches the ledger.
+> An AI-assisted paper-to-business-intelligence platform for Indian kirana shops and small businesses. Photograph a handwritten khata page and get verified, searchable customer accounts with **minimal manual data entry**.
 
----
+**HackNorth: Polar Edition** · IEEE SSCS VIT Chennai × AI Club VIT Chennai · 17–18 Dec 2026 · Track: Open Innovation
 
-## Live Demo
+**Philosophy:** we don't force small businesses to change how they work. We make their existing paperwork intelligent.
 
-- **Web App (Frontend):** [https://paper2appd.vercel.app](https://paper2appd.vercel.app)
-- **Backend API:** [https://paper2app-9bz6.onrender.com](https://paper2app-9bz6.onrender.com) (`GET /api/health`)
-- **Demo Access Code:** `P2A`
-
-> **Note:** The Render free tier sleeps after inactivity, so the first request may take ~30–50 seconds to wake up. This deployment is for sample/demo data only. Do not enter real customer or payment details.
-
-## For Judges: Evaluate in 3 Minutes
-
-1. Open the web app and enter the access code `P2A` when asked.
-2. Load the **demo sample** (works with no Gemini call, fully offline in the backend flow). You can also upload your own handwritten khata photo to see live Gemini extraction.
-3. On the review screen you will see the original page beside the extracted rows:
-   - One row is flagged `MATH_MISMATCH` (written ₹620, calculated ₹680, difference ₹60).
-   - One blurry digit is highlighted amber as uncertain.
-4. Fix the digit, acknowledge the warning, pick or create the customer, and approve. The customer's balance becomes **₹680**.
-5. Record a **₹200** partial payment. Outstanding balance: **₹480**.
-6. Open the Action Centre for the ₹480 UPI QR and the pre-filled WhatsApp reminder.
-
-**What to look for:** AI output is only ever a *proposal*. Totals are computed by Python in integer paise (never by the model), nothing reaches the ledger without human approval, and confirmed records are corrected by void-and-replace, never silently edited.
-
-### At a Glance
-
-| Question | Answer |
-|----------|--------|
-| What does it do? | Photo of a handwritten khata page → verified customer ledger with balances, partial payments, UPI QR and WhatsApp reminders |
-| Where is AI used? | Only for vision-to-JSON transcription (Gemini). It never calculates, classifies or approves. |
-| How is money handled? | Integer paise everywhere. No floating point in the financial path. |
-| How is trust enforced? | Pydantic validation, a deterministic verification engine (re-run on confirm), mandatory human approval, full audit trail |
-| What is shipped? | All 12 mandatory MVP features (see [section 3](#3-mvp-scope-and-modules)) |
-| What is honest about limits? | See [section 22](#22-known-limitations) |
+> This README is the single source of truth for building Paper2App. If code and README disagree, fix one of them the same day.
 
 ---
 
@@ -60,12 +32,11 @@ Built in 24 hours for **HackNorth: Polar Edition**. AI reads the handwriting, de
 16. [Tech Stack](#16-tech-stack)
 17. [Project Structure](#17-project-structure)
 18. [Running Locally](#18-running-locally)
-19. [Deployment (Render + Vercel)](#19-deployment-render--vercel)
-20. [Testing and Build Order](#20-testing-and-build-order)
-21. [Security and Data Handling](#21-security-and-data-handling)
-22. [Known Limitations](#22-known-limitations)
-23. [Future Scope](#23-future-scope)
-24. [Team and License](#24-team-and-license)
+19. [Testing and Build Order](#19-testing-and-build-order)
+20. [Security and Data Handling](#20-security-and-data-handling)
+21. [Known Limitations](#21-known-limitations)
+22. [Future Scope](#22-future-scope)
+23. [Team and License](#23-team-and-license)
 
 ---
 
@@ -90,7 +61,7 @@ The shopkeeper keeps writing in the notebook. Paper2App turns a photo of the pag
 
 ## 3. MVP Scope and Modules
 
-### Mandatory MVP features (all 12 shipped)
+### Mandatory MVP features (all 12 must ship)
 
 | # | Feature | Module |
 |---|---------|--------|
@@ -118,7 +89,7 @@ The shopkeeper keeps writing in the notebook. Paper2App turns a photo of the pag
 | E | **Transaction Management** | SQLite via SQLAlchemy, integer-paise balances, confirmed credit sales, partial payments, voiding with reasons, and `document_id` traceability. |
 | F | **Action Centre** | Outstanding balances, UPI QR, WhatsApp click-to-chat reminders, and a basic dashboard. |
 
-Supplier, inventory, analytics, voice, multilingual, staff, multi-branch and advanced accounting features are in [Future Scope](#23-future-scope). Nothing in the table above is deferred.
+Supplier, inventory, analytics, voice, multilingual, staff, multi-branch and advanced accounting features are in [Future Scope](#22-future-scope). Nothing in the table above is deferred.
 
 ## 4. Demo Scenario
 
@@ -199,7 +170,7 @@ Gemini is used **only** for vision-to-JSON transcription. It does not calculate,
 3. Amounts are returned **as written text** (for example `"₹ 340"`). Python parses them into integer paise. Floating-point is never used. Text that cannot be parsed unambiguously becomes `null` + uncertain.
 4. `written_total` is a verbatim transcription of the total written on paper. It is for comparison only.
 5. **Gemini-computed totals are ignored.** `verified_total_paise` is always computed by Python from item amounts.
-6. Only **credit entries** (items sold on credit) are imported. Entries that look like repayments (for example "jama", "paid") are returned with a flag and excluded from import. Payments are recorded through the payment form. See [Known Limitations](#22-known-limitations).
+6. Only **credit entries** (items sold on credit) are imported. Entries that look like repayments (for example "jama", "paid") are returned with a flag and excluded from import. Payments are recorded through the payment form. See [Known Limitations](#21-known-limitations).
 7. Use a low temperature and JSON-schema constrained output.
 8. Validate every response with Pydantic (`ExtractedDocument`). The model's output is treated as untrusted input.
 
@@ -221,7 +192,7 @@ Dates are parsed by Python as `DD/MM[/YY|YYYY]`. Missing or ambiguous dates (for
 | Situation | Behaviour |
 |-----------|-----------|
 | Invalid JSON or schema mismatch | One automatic retry, then `422 EXTRACTION_INVALID`. |
-| Timeout (default 60 s, configurable via `GEMINI_TIMEOUT_SECONDS`) | `504 GEMINI_TIMEOUT`. |
+| Timeout (default 30 s, configurable) | `504 GEMINI_TIMEOUT`. |
 | Rate limit | `429 GEMINI_RATE_LIMITED`, with the retry delay if the API supplies one. |
 | Other API or network failure | `502 GEMINI_UNAVAILABLE`. |
 
@@ -241,7 +212,7 @@ In every failure case the original image and a `documents` row (`extraction_fail
 - Free-tier availability, quotas and pricing for `gemini-3.8-flash`.
 - Handwriting accuracy on real khata pages (English, Hindi, Tamil, mixed scripts).
 
-**Decision:** default to `gemini-3.5-flash-lite`, configured via `GEMINI_MODEL` so it can be swapped without code changes (`gemini-3.8-flash` returned `503`/`504` overload/deadline errors on our key, and `gemini-2.5-flash` returned `404` not found). All Gemini calls live inside `services/gemini_service.py`, so a move to the Interactions API is a one-file change.
+**Decision:** default to `gemini-3.5-flash-lite`, configured via `GEMINI_MODEL` so it can be swapped without code changes (`gemini-3.8-flash` returned `503`/`504` overload/deadline errors on this key, and `gemini-2.5-flash` returned `404` not found). Keep all Gemini calls inside `services/gemini_service.py` so a move to the Interactions API is a one-file change. In the first hours of the build, test the model on 3–5 real khata photos and check quota before building anything else.
 
 Sources: <https://ai.google.dev/gemini-api/docs/deprecations> · <https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash>
 
@@ -342,7 +313,7 @@ erDiagram
 
 ### Table details
 
-**businesses**: one row (id 1) seeded on first startup from `SHOP_NAME` and `SHOP_UPI_ID`. The MVP is single-business and has no per-user login.
+**businesses**: one row (id 1) seeded on first startup from `SHOP_NAME` and `SHOP_UPI_ID`. The MVP is single-business and has no login.
 
 **customers**
 
@@ -495,21 +466,21 @@ Rules:
 - Accounts are **never merged automatically**.
 - Creating a new customer whose normalized name already exists returns `409 CUSTOMER_EXISTS`. The UI then offers to link the existing customer or add a qualifier to the name.
 - When creating a customer the shopkeeper may enter an optional phone number and an opening balance (the amount already owed from earlier pages or notebooks).
-- The 0.8 threshold is a starting point, tuned on the sample data.
+- The 0.8 threshold is a starting point. Tune it on the sample data.
 
 ## 13. Offline Demo Fallback
 
 `POST /api/documents/sample` loads `docs/sample_fallback.json` and the bundled image `docs/sample_khata.jpg`.
 
-It:
+It must:
 
-- Creates a `documents` row with `source = sample` and `model_name = NULL`.
-- Shows a persistent **"DEMO SAMPLE DATA, not extracted by Gemini"** banner on the review screen, and a "sample" badge wherever its transactions appear.
-- **Never** describes sample data as live Gemini output, and never calls Gemini.
-- Runs the data through the **same** Pydantic validation, verification engine, matching, confirmation and balance logic as real uploads, so the whole flow (review → confirm → balance → payment → UPI QR → WhatsApp link) works with no Gemini and no internet dependency.
-- Contains the demo cases: one `MATH_MISMATCH`, one uncertain digit, and one customer name that exactly matches a seeded customer.
+- Create a `documents` row with `source = sample` and `model_name = NULL`.
+- Show a persistent **"DEMO SAMPLE DATA, not extracted by Gemini"** banner on the review screen, and a "sample" badge wherever its transactions appear.
+- **Never** describe sample data as live Gemini output, and never call Gemini.
+- Run the data through the **same** Pydantic validation, verification engine, matching, confirmation and balance logic as real uploads, so the whole flow (review → confirm → balance → payment → UPI QR → WhatsApp link) works with no internet connection.
+- Contain the demo cases: one `MATH_MISMATCH`, one uncertain digit, and one customer name that exactly matches a seeded customer.
 
-Loading the sample twice will correctly trigger `POSSIBLE_DUPLICATE` warnings. To reset a local demo, stop the server and delete `database/paper2app.db`. On the hosted demo, the Render free tier resets its filesystem on restart, which also resets the data. The sample image is the team's own handwriting or synthetic data, never a real customer's page.
+Loading the sample twice will correctly trigger `POSSIBLE_DUPLICATE` warnings. To reset the demo, stop the server and delete `database/paper2app.db`. The sample image must be your own handwriting or synthetic data, never a real customer's page.
 
 ## 14. UPI and WhatsApp
 
@@ -521,7 +492,7 @@ Loading the sample twice will correctly trigger `POSSIBLE_DUPLICATE` warnings. T
 - `pn` and `tn` are URL-encoded.
 - The backend renders the QR as a Base64 PNG with `qrcode[pil]`.
 - The UI always states: *"Convenience QR only. Confirm receipt in your UPI app before recording a payment."* Generating a QR does **not** verify payment.
-- The URI format follows the common UPI deep-link convention. It was not re-verified against the current NPCI specification, so test the QR with at least two UPI apps.
+- The URI format follows the common UPI deep-link convention. It was not re-verified against the current NPCI specification in this review, so test the QR with at least two UPI apps before the demo.
 
 ### WhatsApp reminder
 
@@ -532,7 +503,7 @@ Loading the sample twice will correctly trigger `POSSIBLE_DUPLICATE` warnings. T
 
 ## 15. API Reference
 
-All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "message": "..."}}`. Interactive docs: `http://localhost:8000/docs` locally, or `/docs` on the [live backend](https://paper2app-9bz6.onrender.com). When `APP_ACCESS_CODE` is set, send it as the `X-Access-Code` header on `/api/*` requests (except `/api/health`).
+All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "message": "..."}}`. Interactive docs: `http://localhost:8000/docs`
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
@@ -569,8 +540,6 @@ All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "m
 
 | HTTP | Code | When |
 |------|------|------|
-| 409 | `ALREADY_CONFIRMED` | Row already confirmed. |
-| 409 | `CUSTOMER_EXISTS` | New customer name collides with an existing one. |
 | 413 | `FILE_TOO_LARGE` | Over `MAX_UPLOAD_SIZE_MB`. |
 | 415 | `UNSUPPORTED_FILE_TYPE` | Not JPEG, PNG or WebP, or Pillow cannot open it. |
 | 422 | `EXTRACTION_INVALID` | Gemini output failed validation after one retry. |
@@ -578,17 +547,19 @@ All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "m
 | 422 | `PAYMENT_EXCEEDS_BALANCE` | Payment above outstanding balance. |
 | 422 | `INVALID_PHONE` / `UPI_ID_NOT_CONFIGURED` | See [section 14](#14-upi-and-whatsapp). |
 | 429 | `GEMINI_RATE_LIMITED` | Gemini quota hit. |
+| 409 | `ALREADY_CONFIRMED` | Row already confirmed. |
+| 409 | `CUSTOMER_EXISTS` | New customer name collides with an existing one. |
 | 502 | `GEMINI_UNAVAILABLE` | Gemini or network failure. |
 | 504 | `GEMINI_TIMEOUT` | Gemini request timed out. |
 
 ## 16. Tech Stack
 
-100% free to develop and deploy on free tiers.
+100% free to develop.
 
 | Layer | Technology | Why |
 |-------|-----------|-----|
-| Frontend | React + Vite + Tailwind CSS (hosted on Vercel) | Fast hot-reload, clean UI |
-| Backend | Python + FastAPI + Pydantic (hosted on Render) | Small monolith, auto-generated `/docs`, strict validation |
+| Frontend | React + Vite + Tailwind CSS | Fast hot-reload, clean UI |
+| Backend | Python + FastAPI + Pydantic | Small monolith, auto-generated `/docs`, strict validation |
 | Database | SQLite + SQLAlchemy 2.0 | Zero setup, ORM with parameterised queries |
 | AI Vision | Gemini via `google-genai`, default model `gemini-3.5-flash-lite` (configurable) | Multimodal extraction with structured JSON output. See [section 7](#7-gemini-extraction-contract) for what is and isn't verified. |
 | Images | Pillow | Image validation and downscaling |
@@ -601,7 +572,7 @@ All routes are under `/api`. Errors use one shape: `{"error": {"code": "...", "m
 ```text
 Paper2App/
 ├── backend/
-│   ├── main.py                  # FastAPI app, CORS (ALLOWED_ORIGINS), startup seed
+│   ├── main.py                  # FastAPI app, CORS (localhost only), startup seed
 │   ├── config.py                # Env loader (GEMINI_*, DATABASE_URL, UPLOAD_DIR, SHOP_*)
 │   ├── database.py              # SQLAlchemy engine, session, foreign_keys=ON
 │   ├── models.py                # 6 ORM tables, constraints, indexes
@@ -623,7 +594,6 @@ Paper2App/
 │   │   ├── components/          # UpiQrModal.jsx, PaymentModal.jsx, VoidDialog.jsx
 │   │   ├── api/client.js
 │   │   └── utils/format.js      # integer paise -> ₹ display
-│   ├── vercel.json
 │   └── package.json
 ├── database/                    # paper2app.db (gitignored)
 ├── uploads/                     # original images, UUID names (gitignored)
@@ -631,7 +601,6 @@ Paper2App/
 │   ├── sample_fallback.json     # demo dataset (clearly labelled sample)
 │   └── sample_khata.jpg         # demo image (own handwriting or synthetic)
 ├── tests/test_verification.py   # pytest, plus matching and balance tests
-├── render.yaml
 ├── .env.example
 ├── .gitignore
 └── README.md
@@ -683,20 +652,19 @@ SHOP_UPI_ID=yourshop@upi
 
 Never commit a real API key.
 
-## 19. Deployment (Render + Vercel)
+## Deployment (Render + Vercel)
 
 > **Security notice:** The MVP has no real user authentication. The optional `APP_ACCESS_CODE` is a simple shared-secret gate (`X-Access-Code` header), not real authentication. Any public deployment should only hold sample or demo data.
 
 ### Deploy order
-
 1. **Deploy the backend on Render** (using [render.yaml](render.yaml)):
    - Build command: `pip install -r backend/requirements.txt`
    - Start command: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
    - Health check path: `/api/health`
 2. **Deploy the frontend on Vercel** (Root Directory: `frontend`, using [frontend/vercel.json](frontend/vercel.json)):
-   - Set `VITE_API_BASE_URL` to your Render URL plus `/api` (e.g. `https://paper2app-9bz6.onrender.com/api`).
+   - Set `VITE_API_BASE_URL` to your Render URL plus `/api` (e.g. `https://paper2app-api.onrender.com/api`).
 3. **Update CORS on Render**:
-   - Set `ALLOWED_ORIGINS` on Render to your exact Vercel URL (e.g. `https://paper2appd.vercel.app`, no trailing slash) and redeploy the backend.
+   - Set `ALLOWED_ORIGINS` on Render to your exact Vercel URL (e.g. `https://paper2app.vercel.app`, no trailing slash) and redeploy the backend.
 
 ### Environment variables
 
@@ -710,14 +678,13 @@ Never commit a real API key.
 | Render | `SHOP_UPI_ID` | Initial UPI ID (`name@handle`) seeded on first startup |
 | Render | `ALLOWED_ORIGINS` | Comma-separated frontend URLs (e.g. Vercel URL) |
 | Render | `APP_ACCESS_CODE` | Optional shared-secret gate for `/api/*` (except `/api/health`) |
-| Vercel | `VITE_API_BASE_URL` | Required in production (e.g. `https://paper2app-9bz6.onrender.com/api`) |
+| Vercel | `VITE_API_BASE_URL` | Required in production (e.g. `https://paper2app-api.onrender.com/api`) |
 
 ### Free-tier caveats
-
 - **Ephemeral storage:** On Render's free tier, the filesystem resets on restart/redeploy (uploaded images and SQLite data reset; the offline sample always works). On paid plans, mount a persistent disk and set `DATABASE_URL` and `UPLOAD_DIR` to the mount path.
 - **Cold-start sleep:** Free Render instances sleep after inactivity; the first request after sleep may take ~30–60 seconds.
 
-## 20. Testing and Build Order
+## 19. Testing and Build Order
 
 ```bash
 pytest tests/
@@ -725,26 +692,26 @@ pytest tests/
 
 | Level | Coverage |
 |-------|----------|
-| Unit | Integer-paise parsing and sums, `MATH_MISMATCH`, missing and invalid values, duplicate warning (and that it never blocks), normalization and matching, balance formula including opening balance, partial payments and voids, phone validation, UPI amount formatting |
+| Unit (must have) | Integer-paise parsing and sums, `MATH_MISMATCH`, missing and invalid values, duplicate warning (and that it never blocks), normalization and matching, balance formula including opening balance, partial payments and voids, phone validation, UPI amount formatting |
 | Integration | Confirm twice returns 409, confirm uses server-recomputed totals, payment above balance rejected, voided rows excluded from balances, sample flow works with Gemini disabled |
 | End-to-end | Upload → extract → verify → review → confirm → balance → payment → QR / WhatsApp, run once with live Gemini and once with the sample |
 
-### 24-hour build order
+### Suggested 24-hour build order
 
 1. **Hours 0–3:** Test Gemini on 3–5 real khata photos (model, quota, accuracy). Scaffold backend, models and the sample dataset.
 2. **Hours 3–9:** Upload, validation, extraction, verification engine and tests.
 3. **Hours 9–14:** Review screen, customer matching, confirm, balances.
 4. **Hours 14–18:** Payments, voiding, customer pages.
 5. **Hours 18–21:** UPI QR, WhatsApp, dashboard.
-6. **Hours 21–24:** Offline-sample rehearsal, deployment, bug fixing, screenshots, demo.
+6. **Hours 21–24:** Offline-sample rehearsal, bug fixing, screenshots, demo.
 
-Design principle under time pressure: simplify the UI, never the financial rules or the safety rules.
+If time runs short, simplify the UI, not the financial rules or the safety rules.
 
-## 21. Security and Data Handling
+## 20. Security and Data Handling
 
 This is a hackathon prototype. It makes **no claim of enterprise-grade or production security**.
 
-- **Secrets:** `GEMINI_API_KEY` exists only in backend environment variables. It is never sent to the frontend or committed. `.env` is in `.gitignore`.
+- **Secrets:** `GEMINI_API_KEY` exists only in backend environment variables (`backend/.env`). It is never sent to the frontend or committed. `.env` must be in `.gitignore`.
 - **Gitignored:** `.env`, `database/`, `uploads/`, `venv/`, `node_modules/`.
 - **Upload validation:** allowed types JPEG, PNG and WebP, checked by actually opening the file with Pillow (not only the `Content-Type` header), and a maximum size of `MAX_UPLOAD_SIZE_MB`. Phone-camera HEIC is not supported in the MVP.
 - **Safe file naming:** files are saved as `<uuid4>.<ext>` derived from the verified image type. The user's filename is sanitized and kept for display only, which prevents path traversal and overwrites.
@@ -752,23 +719,23 @@ This is a hackathon prototype. It makes **no claim of enterprise-grade or produc
 - **No public file serving:** images are returned only through `GET /api/documents/{id}/image`.
 - **SQL safety:** all queries go through SQLAlchemy with parameter binding. No string-built SQL.
 - **Logging:** logs contain request ids, document ids, status codes and warning codes. They never contain API keys, image bytes, customer names, phone numbers or amounts.
-- **Network:** CORS allows only the origins listed in `ALLOWED_ORIGINS` (local frontend in development, the Vercel URL in the demo). The optional `APP_ACCESS_CODE` gate is a shared secret, not authentication.
+- **Network:** CORS allows only the configured local frontend origin. The MVP has no authentication and is designed for one local user.
 - **Data:** real customer photos are personal financial data. Use sample or synthetic data for demos and screenshots.
 - **Integrity rules** (no silent changes, no fake payment proof, no GST claims) are in sections 10, 11 and 14.
 
-## 22. Known Limitations
+## 21. Known Limitations
 
 - Handwriting recognition depends on photo quality and Gemini's accuracy. Extraction is never guaranteed. Human confirmation is mandatory.
 - Only **credit entries** are imported from paper. Repayments written in the notebook are flagged and excluded. Record them with the payment form.
 - Customer matching is string-based. Transliteration variants and nicknames (for example "Ramesh" vs "Ramesh Kumar") may need manual linking.
-- Single business, SQLite, no per-user login, no cloud sync. The hosted demo's data resets when the free Render instance restarts.
+- Single business, local SQLite, no login, no cloud sync.
 - Opening balance can only be set at customer creation.
 - HEIC images are not supported.
 - The UPI QR cannot verify settlement. WhatsApp reminders require the user to tap send.
 - The Gemini model, quota and API surface may change. See [section 7](#7-gemini-extraction-contract).
 - Not an accounting or GST-compliant system and not audited financial reporting.
 
-## 23. Future Scope
+## 22. Future Scope
 
 Not part of the 24-hour MVP, and not claimed:
 
@@ -781,7 +748,7 @@ Not part of the 24-hour MVP, and not claimed:
 
 Goal: a reliable 24-hour prototype that can later evolve into a Smart Mini-ERP.
 
-## 24. Team and License
+## 23. Team and License
 
 Built in 24 hours for **HackNorth: Polar Edition** by **Team <TEAM NAME>**:
 
